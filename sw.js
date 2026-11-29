@@ -12,7 +12,7 @@
    • nowy worker nie czeka w kolejce (skipWaiting + clients.claim), a strona
      sama się przeładuje, kiedy przejmie ją nowa wersja.                     */
 
-const WERSJA = '2026-11-29-meble-rekwizyty';
+const WERSJA = '2026-11-29-krolik-klocki';
 const CACHE  = 'franek-' + WERSJA;
 
 /* to, co musi być dostępne offline od pierwszego uruchomienia */
@@ -36,10 +36,10 @@ const SZKIELET = [
   ...['franek','pola'].flatMap(k => ['pizama','recznik','ubrany','kurtka','spodnie','koszulka'].map(v => './grafika/postac_' + k + '_' + v + '.png')),
   './grafika/auto_duze.png', './grafika/auto_male.png', './grafika/taxi_male.png', './grafika/autobus.png',
   ...['baba_jaga','lozko','owca','kotek','mis','rower','sztaluga','zjezdzalnia','dystrybutor'].map(k => './grafika/' + k + '.png'),
-  ...['an_owca','an_rybka','an_kotek_szary','an_kotek_rudy','pr_toaleta','pr_papier'].map(k => './grafika/' + k + '.png'),
+  ...['an_owca','an_rybka','an_kotek_szary','an_kotek_rudy','an_krolik','pr_toaleta','pr_papier'].map(k => './grafika/' + k + '.png'),
   // meble i rekwizyty (pr_*)
-  ...['pr_akwarium','pr_autko_czerwone','pr_autko_niebieskie','pr_auto_niebieskie','pr_blok_lodu','pr_chmura','pr_drzewo','pr_drzwi_otwarte','pr_drzwi','pr_dworzec','pr_fotel_bus','pr_furtka','pr_gabka','pr_glosnik','pr_gwiazda','pr_jablko','pr_koldra','pr_komoda','pr_krzak','pr_krzeslo_przod','pr_krzeslo','pr_ksiazka','pr_kubek','pr_lampka','pr_lawa_kanapa','pr_lawa_pufa','pr_lawa_stolik','pr_lawa_taboret','pr_lawka','pr_listek','pr_lodowka','pr_lokomotywa','pr_lozko_duze','pr_materac','pr_piaskownica','pr_plot','pr_polka_buty','pr_polka','pr_przedszkole','pr_przystanek','pr_pudelko','pr_pufa','pr_recznik','pr_skrzynka','pr_sloiki','pr_slonce','pr_sniezka','pr_stol_jadalny','pr_stol','pr_stozek','pr_szafa','pr_szafka','pr_umywalka','pr_wanna','pr_widelec','pr_zestaw_deszcz','pr_zjezdzalnia_stroma'].map(k => './grafika/' + k + '.png'),
-  ...['benzyna','bilet','bluza','buty','frytki','kapcie','kapsulka','karma','kolacja','kot','krolik','legginsy','lego','lyzka','majtki','marchewka','mis','miska','mleko','pasta','pizama','platki','przytulas','ryba','rybka','skarpetki','sniadanie','spodnie','zeby'].map(k => './grafika/ik_' + k + '.png'),   // ikony 16x16 z PNG (brakujące czapka/grzebien/... – jeszcze bez pliku)
+  ...['pr_akwarium','pr_autko_czerwone','pr_autko_niebieskie','pr_auto_niebieskie','pr_blok_lodu','pr_chmura','pr_drzewo','pr_drzwi_otwarte','pr_drzwi','pr_dworzec','pr_fotel_bus','pr_furtka','pr_gabka','pr_glosnik','pr_gwiazda','pr_jablko','pr_koldra','pr_komoda','pr_krzak','pr_krzeslo_przod','pr_krzeslo','pr_ksiazka','pr_kubek','pr_lampka','pr_lawa_kanapa','pr_lawa_pufa','pr_lawa_stolik','pr_lawa_taboret','pr_lawka','pr_listek','pr_lodowka','pr_lokomotywa','pr_lozko_duze','pr_materac','pr_piaskownica','pr_plot','pr_polka_buty','pr_polka','pr_przedszkole','pr_przystanek','pr_pudelko','pr_pufa','pr_recznik','pr_skrzynka','pr_sloiki','pr_slonce','pr_sniezka','pr_stol_jadalny','pr_stol','pr_stozek','pr_szafa','pr_szafka','pr_umywalka','pr_wanna','pr_widelec','pr_zestaw_deszcz','pr_banka','pr_blat','pr_dziura','pr_klocek_czerwony','pr_klocek_niebieski','pr_klocek_zielony','pr_klocek_zolty','pr_mop','pr_pilka','pr_prysznic','pr_talerz','pr_zestaw_slonce','pr_zestaw_zima','pr_zjezdzalnia_stroma'].map(k => './grafika/' + k + '.png'),
+  ...['benzyna','bilet','bluza','buty','frytki','kapcie','kapsulka','karma','kolacja','kot','krolik','legginsy','lego','lyzka','majtki','marchewka','mis','miska','mleko','pasta','pizama','platki','przytulas','ryba','rybka','skarpetki','sniadanie','spodnie','zeby','czapka','grzebien','szczoteczka','koszulka','kurtka'].map(k => './grafika/ik_' + k + '.png'),   // ikony 16x16 z PNG (brakujące czapka/grzebien/... – jeszcze bez pliku)
   ...['autobus','dywan','filc','garderoba','intro','jadalnia','klasa_lila','klasa_roz','klasa_ziel','koniec','laka','lazienka_pusta','noc_laka','noc_snieg','ogrodek','plac','pokoj_lila','sala_roz','salon','stacja','stol_blat','swiatlo','tablica_niebo','wanna','wybor','pas_ulica','pas_ogrody','zeby','tablet','gierka','sznurowki','pas_korytarz','pogoda','stacja_pusta'].map(k => './grafika/mg_' + k + '.png')
 ];
 

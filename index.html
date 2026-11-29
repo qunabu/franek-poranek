@@ -666,19 +666,19 @@ const POSTACIE = ['franek','pola','tata','magda','ola','adam','zosia','antek','i
 const STROJE_ARKUSZY = ['pizama','recznik','ubrany','kurtka','spodnie','koszulka'];   // warianty ubrania Franka i Poli
 const MG_TLA = ['autobus', 'dywan', 'filc', 'garderoba', 'intro', 'jadalnia', 'klasa_lila', 'klasa_roz', 'klasa_ziel', 'koniec', 'laka', 'lazienka_pusta', 'noc_laka', 'noc_snieg', 'ogrodek', 'plac', 'pokoj_lila', 'sala_roz', 'salon', 'stacja', 'stol_blat', 'swiatlo', 'tablica_niebo', 'wanna', 'wybor', 'pas_ulica', 'pas_ogrody', 'zeby', 'tablet', 'gierka', 'sznurowki', 'pas_korytarz', 'pogoda', 'stacja_pusta'];   // tła minigier 480x270 (+ paski mg_pas_*)
 /* ikony 16x16 z PNG (grafika/ik_<nazwa>.png): każda nazwa z tej listy, której plik jest wczytany, zastępuje macierz.
-   Ostatnie siedem plików może jeszcze nie istnieć – brak pliku = rysujemy macierz (i nie ma ich w sw.js). */
+   Brak pliku = rysujemy macierz. */
 const IKONY_PNG = ['benzyna','bilet','bluza','buty','frytki','kapcie','kapsulka','karma','kolacja','kot','krolik','legginsy','lego','lyzka',
                    'majtki','marchewka','mis','miska','mleko','pasta','pizama','platki','przytulas','ryba','rybka','skarpetki','sniadanie',
                    'spodnie','zeby',
-                   'czapka','grzebien','rebusy','szczoteczka','tory','koszulka','kurtka'];
+                   'czapka','grzebien','szczoteczka','koszulka','kurtka'];
 /* rekwizyty i meble z PNG (grafika/pr_<nazwa>.png); część plików może jeszcze nie istnieć – brak pliku = rysunek pikselami */
-const REKWIZYTY_PNG = ['akwarium','autko_czerwone','autko_niebieskie','auto_niebieskie','blok_lodu','chmura','drzewo','drzwi_otwarte','drzwi','dworzec','fotel_bus','furtka','gabka','glosnik','gwiazda','jablko','kasownik','koldra','komoda','kotek_rudy','krzak','krzeslo_przod','krzeslo','ksiazka','kubek','lampka','lawa_kanapa','lawa_pufa','lawa_stolik','lawa_taboret','lawka','listek','lodowka','lokomotywa','lozko_duze','materac','piaskownica','plot','polka_buty','polka','przedszkole','przystanek','pudelko','pufa','recznik','skrzynka','sloiki','slonce','sniezka','stol_jadalny','stol','stozek','szafa','szafka','umywalka','wanna','widelec','zestaw_deszcz','zjezdzalnia_stroma','zupa','banka','blat','dziura','kaluza','klocek_czerwony','klocek_niebieski','klocek_zolty','klocek_zielony','lawa_dywan','lawa_polka','mata','mop','okruch','pilka','prysznic','schodki','serce','talerz','zestaw_slonce','zestaw_zima'];
+const REKWIZYTY_PNG = ['akwarium','autko_czerwone','autko_niebieskie','auto_niebieskie','blok_lodu','chmura','drzewo','drzwi_otwarte','drzwi','dworzec','fotel_bus','furtka','gabka','glosnik','gwiazda','jablko','kasownik','koldra','komoda','kotek_rudy','krzak','krzeslo_przod','krzeslo','ksiazka','kubek','lampka','lawa_kanapa','lawa_pufa','lawa_stolik','lawa_taboret','lawka','listek','lodowka','lokomotywa','lozko_duze','materac','piaskownica','plot','polka_buty','polka','przedszkole','przystanek','pudelko','pufa','recznik','skrzynka','sloiki','slonce','sniezka','stol_jadalny','stol','stozek','szafa','szafka','umywalka','wanna','widelec','zestaw_deszcz','zjezdzalnia_stroma','zupa','banka','blat','dziura','klocek_czerwony','klocek_niebieski','klocek_zolty','klocek_zielony','mop','pilka','prysznic','talerz','zestaw_slonce','zestaw_zima'];
 const GRAFIKA = {}, grafikaOK = {};
 [...TLA_KLUCZE.map(k => 'tlo_'+k), ...POSTACIE.map(k => 'postac_'+k),
  ...['franek','pola'].flatMap(k => STROJE_ARKUSZY.map(v => 'postac_'+k+'_'+v)),
  'auto_duze','auto_male','taxi_male','autobus',
  'baba_jaga','lozko','owca','kotek','mis','rower','sztaluga','zjezdzalnia','dystrybutor',
- 'an_owca','an_rybka','an_kotek_szary','an_kotek_rudy','pr_toaleta','pr_papier',
+ 'an_owca','an_rybka','an_kotek_szary','an_kotek_rudy','an_krolik','pr_toaleta','pr_papier',
  ...REKWIZYTY_PNG.map(k => 'pr_'+k),
  ...IKONY_PNG.map(k => 'ik_'+k),
  ...MG_TLA.map(k => 'mg_'+k)].forEach(n => {
@@ -4062,8 +4062,10 @@ function rysujZwierzaki(o){
     const bob = Math.round(Math.sin((G.t + i*18)*0.12)*3);
     ctx.save();
     ctx.translate(W/2-92 + i*64, 96 + bob); ctx.scale(3,3);
-    if(!rysujIkonePNG(zwierzaki[i], 0, 0, false)) ctx.drawImage(spr('ik_'+zwierzaki[i], IKONY[zwierzaki[i]]), 0, 0);
+    const kr = zwierzaki[i] === 'krolik' && graf('an_krolik');
+    if(!kr && !rysujIkonePNG(zwierzaki[i], 0, 0, false)) ctx.drawImage(spr('ik_'+zwierzaki[i], IKONY[zwierzaki[i]]), 0, 0);
     ctx.restore();
+    if(kr) rysujKlatke('an_krolik', Math.floor(G.t/14) % 2 ? 10 : 9, 48, W/2-92 + i*64 - 6, 96 + bob - 8, 60, 56, false);   // siedzi i chrupie
   }
   for(let i=0;i<6;i++){
     const f = (G.t*0.9 + i*30) % 90;
@@ -7793,7 +7795,11 @@ function rysujGierke(){
   ctx.beginPath(); ctx.rect(e.x, e.y, e.w, e.h); ctx.clip();
   ctx.translate(e.x, e.y); ctx.scale(e.w/GIERKA_SZER, e.h/GIERKA_WYS);
   const gierkaPNG = graf('mg_gierka');
-  if(gierkaPNG) ctx.drawImage(gierkaPNG, 0, 0, GIERKA_SZER, GIERKA_WYS);
+  if(gierkaPNG){                                           // trawa z obrazka (wiersz 237 z 270) na poziomie podłogi gierki
+    const dy = Math.round(GIERKA_PODLOGA - 237*GIERKA_WYS/270);
+    ctx.drawImage(gierkaPNG, 0, dy, GIERKA_SZER, GIERKA_WYS);
+    ctx.drawImage(gierkaPNG, 0, 252, 480, 18, 0, GIERKA_WYS+dy, GIERKA_SZER, -dy);   // dół pod przesuniętym obrazkiem
+  }
   else {
   pr(0,0,GIERKA_SZER,GIERKA_WYS,'#5c94fc');                // malutki świat
   pr(0,GIERKA_PODLOGA,GIERKA_SZER,GIERKA_WYS-GIERKA_PODLOGA,'#ac7c00');
@@ -8183,7 +8189,7 @@ function aktualizujLawe(){
 }
 /* meble lawy z PNG: płaska góra sprite'a = górna krawędź prostokąta, szerokość = w, nogi do poziomu lawy */
 const LAWA_PNG = {pufa:{s:'pr_lawa_pufa', t:0.04}, stolik:{s:'pr_lawa_stolik', t:0}, taboret:{s:'pr_lawa_taboret', t:0},
-                  kanapa:{s:'pr_lawa_kanapa', t:0.24}, dywan:{s:'pr_lawa_dywan', t:0, h:true}, polka:{s:'pr_lawa_polka', t:0, h:true}};
+                  kanapa:{s:'pr_lawa_kanapa', t:0.24}, dywan:{s:'pr_lawa_dywan', t:0, h:true}};   // półka lawy zostaje rysowana kodem (pr_lawa_polka: noga i książki zniekształcają się w prostokącie)
 function rysujMebelLawy(m, t){
   const {x, y, w, h, co} = m;
   const lp = LAWA_PNG[co];
@@ -8330,6 +8336,10 @@ function rysujPogode(){
   const p = G.pogoda;
   const co = POGODY[p.kolejnosc[Math.min(p.runda, POGODY.length-1)]].co;
   const pogodaPNG = tloMG('pogoda', 10);
+  if(pogodaPNG){                                       // ławka z obrazka zasłonięta fragmentem ściany i podłogi z prawej strony (pasy co 29 px)
+    const im = graf('mg_pogoda');
+    ctx.drawImage(im, 261, 206, 96, 64, 0, 216, 96, 64);
+  }
   if(!pogodaPNG){
   pr(0,0,W,H,'#f7d8a5');
   for(let x=0;x<W;x+=60) pr(x, 20, 2, 240, '#e4c08a');
