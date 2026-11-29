@@ -12,7 +12,7 @@
    • nowy worker nie czeka w kolejce (skipWaiting + clients.claim), a strona
      sama się przeładuje, kiedy przejmie ją nowa wersja.                     */
 
-const WERSJA = '2026-09-22-slowa-imiona-i-memory';
+const WERSJA = '2026-11-29-rekwizyty-png';
 const CACHE  = 'franek-' + WERSJA;
 
 /* to, co musi być dostępne offline od pierwszego uruchomienia */
@@ -27,7 +27,16 @@ const SZKIELET = [
   './glowa_franek.png', './glowa_tata.png', './glowa_pola.png', './glowa_ola.png',
   './glowa_magda.png', './glowa_adam.png',
   './portret_franek.png', './portret_tata.png', './portret_pola.png', './portret_ola.png',
-  './portret_magda.png', './portret_adam.png'
+  './portret_magda.png', './portret_adam.png',
+  // grafika z PNG (brakujący plik jest pomijany po cichu)
+  ...['sypialnia','kuchnia','lazienka','przedpokoj','sypialniaP','salon','szatnia','sala','ulica','ogrod','podworko']
+      .map(k => './grafika/tlo_' + k + '.png'),
+  ...['franek','pola','tata','magda','ola','adam','zosia','antek','igor','hania','kuba','pani']
+      .map(k => './grafika/postac_' + k + '.png'),
+  ...['franek','pola'].flatMap(k => ['pizama','recznik','ubrany','kurtka','spodnie','koszulka'].map(v => './grafika/postac_' + k + '_' + v + '.png')),
+  './grafika/auto_duze.png', './grafika/auto_male.png', './grafika/taxi_male.png', './grafika/autobus.png',
+  ...['baba_jaga','lozko','owca','kotek','mis','rower','sztaluga','zjezdzalnia','dystrybutor'].map(k => './grafika/' + k + '.png'),
+  ...['autobus','dywan','filc','garderoba','intro','jadalnia','klasa_lila','klasa_roz','klasa_ziel','koniec','laka','lazienka_pusta','noc_laka','noc_snieg','ogrodek','plac','pokoj_lila','sala_roz','salon','stacja','stol_blat','swiatlo','tablica_niebo','wanna','wybor','pas_ulica','pas_ogrody'].map(k => './grafika/mg_' + k + '.png')
 ];
 
 self.addEventListener('install', e => {

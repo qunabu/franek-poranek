@@ -656,6 +656,338 @@ NAZWY_OBRAZOW.forEach(n => {
 });
 function obraz(n){ return obrazkiOK[n] ? OBRAZY[n] : null; }
 
+/* ==================== GRAFIKA Z PLIKÓW (grafika/*.png) ====================
+   Tła, postacie i pojazdy z gotowych PNG. Każde użycie ma awaryjne rysowanie
+   pikselami – kiedy pliku brak albo jeszcze się nie wczytał, gra wygląda jak
+   dawniej. Brakujący plik nie psuje niczego. */
+const TLA_KLUCZE = ['sypialnia','kuchnia','lazienka','przedpokoj','sypialniaP','salon',
+                    'szatnia','sala','ulica','ogrod','podworko'];
+const POSTACIE = ['franek','pola','tata','magda','ola','adam','zosia','antek','igor','hania','kuba','pani'];
+const STROJE_ARKUSZY = ['pizama','recznik','ubrany','kurtka','spodnie','koszulka'];   // warianty ubrania Franka i Poli
+const MG_TLA = ['autobus', 'dywan', 'filc', 'garderoba', 'intro', 'jadalnia', 'klasa_lila', 'klasa_roz', 'klasa_ziel', 'koniec', 'laka', 'lazienka_pusta', 'noc_laka', 'noc_snieg', 'ogrodek', 'plac', 'pokoj_lila', 'sala_roz', 'salon', 'stacja', 'stol_blat', 'swiatlo', 'tablica_niebo', 'wanna', 'wybor', 'pas_ulica', 'pas_ogrody'];   // tła minigier 480x270 (+ paski mg_pas_*)
+const GRAFIKA = {}, grafikaOK = {};
+[...TLA_KLUCZE.map(k => 'tlo_'+k), ...POSTACIE.map(k => 'postac_'+k),
+ ...['franek','pola'].flatMap(k => STROJE_ARKUSZY.map(v => 'postac_'+k+'_'+v)),
+ 'auto_duze','auto_male','taxi_male','autobus',
+ 'baba_jaga','lozko','owca','kotek','mis','rower','sztaluga','zjezdzalnia','dystrybutor',
+ ...MG_TLA.map(k => 'mg_'+k)].forEach(n => {
+  const img = new Image();
+  img.onload  = () => grafikaOK[n] = true;
+  img.onerror = () => grafikaOK[n] = false;
+  img.src = 'grafika/' + n + '.png';
+  GRAFIKA[n] = img;
+});
+function graf(n){ const im = GRAFIKA[n]; return (im && grafikaOK[n] && im.complete && im.naturalWidth > 0) ? im : null; }
+
+/* ramka z nieprzezroczystymi pikselami wycinka obrazka (albo null) */
+function ramkaAlfa(im, sx, sy, sw, sh){
+  const c = document.createElement('canvas'); c.width = sw; c.height = sh;
+  const k = c.getContext('2d'); k.drawImage(im, sx, sy, sw, sh, 0, 0, sw, sh);
+  const d = k.getImageData(0, 0, sw, sh).data;
+  let x0 = sw, y0 = sh, x1 = -1, y1 = -1;
+  for(let y=0;y<sh;y++) for(let x=0;x<sw;x++) if(d[(y*sw+x)*4+3] > 16){
+    if(x<x0) x0=x; if(x>x1) x1=x; if(y<y0) y0=y; if(y>y1) y1=y;
+  }
+  return x1 < 0 ? null : {x0, y0, x1, y1};
+}
+/* arkusz postaci: kwadratowe klatki obok siebie. 11 klatek = układ docelowy
+   (0-7 chód, 8 skok, 9 stoi, 10 siedzi), mniej = same klatki chodu. */
+const ARKUSZE = {};
+/* Czyści z klatki cień wypieczony w arkuszu (ciemnozielona albo czarna plama pod
+   stopami; w skoku – oderwana plamka pod postacią). Cień poznajemy po kolorze i po
+   tym, że leży poniżej najniższego „prawdziwego" piksela (buty, nogawki). */
+function czyscCien(d, w, h, ox, zielonaKurtka){
+  const px = (x,y) => ((y*w) + ox + x) * 4;
+  const zielony = i => d[i+1] - d[i] >= 24 && d[i+1] - d[i+2] >= 24 && d[i+1] < 150;
+  const czarny  = i => d[i] < 24 && d[i+1] < 24 && d[i+2] < 24;
+  // oderwana od postaci, w całości ciemna plama (cień w skoku) – od razu do kasacji
+  { const vis0 = new Uint8Array(h*h), grupy = []; let najw = -1;
+    for(let y0=0;y0<h;y0++) for(let x0=0;x0<h;x0++){
+      if(vis0[y0*h+x0] || d[px(x0,y0)+3] <= 16) continue;
+      const st = [[x0,y0]], g = {pix:[], ciemna:true}; vis0[y0*h+x0] = 1;
+      while(st.length){
+        const [x,y] = st.pop(), i = px(x,y); g.pix.push(i);
+        if(!(zielony(i) || Math.max(d[i], d[i+1], d[i+2]) < 70)) g.ciemna = false;
+        for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){
+          const nx = x+dx, ny = y+dy;
+          if(nx<0||ny<0||nx>=h||ny>=h||vis0[ny*h+nx]||d[px(nx,ny)+3] <= 16) continue;
+          vis0[ny*h+nx] = 1; st.push([nx,ny]);
+        }
+      }
+      grupy.push(g); if(najw < 0 || g.pix.length > grupy[najw].pix.length) najw = grupy.length-1;
+    }
+    grupy.forEach((g, n) => { if(n !== najw && g.ciemna) for(const i of g.pix) d[i+3] = 0; });
+  }
+  const ciało = i => d[i+3] > 16 && !zielony(i) && !czarny(i);
+  let niz = -1;                                   // najniższy wiersz z kilkoma „prawdziwymi" pikselami (stopy)
+  for(let y=0;y<h;y++){ let n = 0; for(let x=0;x<h;x++) if(ciało(px(x,y))) n++; if(n >= 4) niz = y; }
+  if(niz < 0) return;
+  // jasne buty (nie ciemne): wtedy wszystko ciemne poniżej ich dolnej krawędzi to cień
+  const jasny = i => d[i+3] > 16 && !zielony(i) && Math.max(d[i], d[i+1], d[i+2]) >= 70;
+  let nizJ = -1;
+  for(let y=0;y<h;y++){ let n = 0; for(let x=0;x<h;x++) if(jasny(px(x,y))) n++; if(n >= 2) nizJ = y; }
+  const jasneButy = nizJ >= 0 && niz - nizJ <= 3;
+  const sasiad = jasneButy ? jasny : ciało;
+  const kasuj = [];
+  for(let y=Math.max(0,niz-5);y<h;y++) for(let x=0;x<h;x++){
+    const i = px(x,y);
+    if(d[i+3] === 0) continue;
+    if(zielony(i) && (!zielonaKurtka || y > niz)){ kasuj.push(i); continue; }   // zielona kurtka nad stopami zostaje
+    if(y > (jasneButy ? nizJ : niz) + 1){ kasuj.push(i); continue; }   // wszystko poniżej stóp to cień
+    if(!czarny(i)) continue;
+    // czarny piksel zostaje tylko jako obrys: musi sąsiadować z kolorowym pikselem
+    let obrys = false;
+    for(let dy=-1;dy<=1 && !obrys;dy++) for(let dx=-1;dx<=1;dx++){
+      const nx = x+dx, ny = y+dy;
+      if(nx<0 || ny<0 || nx>=h || ny>=h) continue;
+      if(sasiad(px(nx,ny))){ obrys = true; break; }
+    }
+    if(!obrys) kasuj.push(i);
+  }
+  for(const i of kasuj) d[i+3] = 0;
+  // okruchy cienia: drobne oderwane skupiska pikseli na wysokości stóp i niżej
+  const vis = new Uint8Array(h*h);
+  for(let y0=Math.max(0,niz-3);y0<h;y0++) for(let x0=0;x0<h;x0++){
+    if(vis[y0*h+x0] || d[px(x0,y0)+3] <= 16) continue;
+    const st = [[x0,y0]], skl = []; vis[y0*h+x0] = 1;
+    while(st.length){
+      const [x,y] = st.pop(); skl.push(px(x,y));
+      for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){
+        const nx = x+dx, ny = y+dy;
+        if(nx<0||ny<0||nx>=h||ny>=h||vis[ny*h+nx]||d[px(nx,ny)+3] <= 16) continue;
+        vis[ny*h+nx] = 1; st.push([nx,ny]);
+      }
+    }
+    if(skl.length <= 8) for(const i of skl) d[i+3] = 0;
+  }
+}
+/* skaluje klatkę tak, żeby postać miała wysokość wys (stopy zostają w tym samym
+   wierszu, środek poziomo w tym samym miejscu) */
+function skalujKlatke(c, k, i, fh, b, wys){
+  const wb = b.y1 - b.y0 + 1; if(Math.abs(wb - wys) < 1) return;
+  const sk = Math.min(1.1, wys / wb), tmp = document.createElement('canvas'); tmp.width = fh; tmp.height = fh;
+  const t = tmp.getContext('2d'); t.imageSmoothingEnabled = false;
+  t.drawImage(c, i*fh, 0, fh, fh, 0, 0, fh, fh);
+  const cx = (b.x0 + b.x1 + 1) / 2;
+  k.clearRect(i*fh, 0, fh, fh);
+  k.imageSmoothingEnabled = false;
+  const dw = Math.round(fh*sk), dh = Math.round(fh*sk);
+  k.save(); k.beginPath(); k.rect(i*fh, 0, fh, fh); k.clip();
+  k.drawImage(tmp, 0, 0, fh, fh, Math.round(i*fh + cx - sk*cx), Math.round(b.y1 + 1 - sk*(b.y1 + 1)), dw, dh);
+  k.restore();
+}
+function arkusz(kto){
+  if(ARKUSZE[kto] !== undefined && ARKUSZE[kto] !== null) return ARKUSZE[kto];
+  const im0 = graf('postac_' + kto);
+  if(!im0 || ARKUSZE[kto] === false) return null;
+  try{
+    const fh = im0.naturalHeight, n = Math.max(1, Math.floor(im0.naturalWidth / fh));
+    // przetworzony arkusz: bez wypieczonego cienia, klatki o jednakowej wysokości postaci
+    const im = document.createElement('canvas'); im.width = n*fh; im.height = fh;
+    const k = im.getContext('2d', {willReadFrequently:true}); k.drawImage(im0, 0, 0);
+    if(n >= 11){
+      const dane = k.getImageData(0, 0, n*fh, fh);
+      for(let i=0;i<n;i++) czyscCien(dane.data, n*fh, fh, i*fh, /kurtka/.test(kto));
+      k.putImageData(dane, 0, 0);
+    }
+    let bb = []; for(let i=0;i<n;i++) bb.push(ramkaAlfa(im, i*fh, 0, fh, fh));
+    if(n >= 11 && bb[9]){
+      const wys9 = bb[9].y1 - bb[9].y0 + 1;
+      for(let i=0;i<9;i++) if(bb[i]){ skalujKlatke(im, k, i, fh, bb[i], wys9); bb[i] = ramkaAlfa(im, i*fh, 0, fh, fh); }
+    }
+    let all = null;
+    for(const b of bb) if(b) all = all ? {x0:Math.min(all.x0,b.x0), y0:Math.min(all.y0,b.y0),
+                         x1:Math.max(all.x1,b.x1), y1:Math.max(all.y1,b.y1)} : {...b};
+    if(!all){ ARKUSZE[kto] = false; return null; }
+    // wspólna linia stóp (bez klatki siedzącej) i wysokość postaci stojącej
+    let stopy = -1; for(let i=0;i<Math.min(n,10);i++) if(bb[i]) stopy = Math.max(stopy, bb[i].y1);
+    const ref = bb[n >= 11 ? 9 : 0] || all;
+    return ARKUSZE[kto] = {im, fh, n, bb, all, stopy: stopy >= 0 ? stopy : all.y1, wys: ref.y1 - ref.y0 + 1};
+  } catch(e){ ARKUSZE[kto] = false; return null; }
+}
+/* brud na postaci z arkusza: te same plamy co w rysowaniu pikselami, ale tylko
+   tam, gdzie postać ma piksele (wycięte maską klatki), więc nie wychodzą poza sylwetkę */
+let PLAMY_PLOTNO = null;
+function plamyBrudu(s, i, brud, dx, dy, sk){
+  const fh = s.fh, b = s.bb[i]; if(!b) return;
+  if(!PLAMY_PLOTNO){ PLAMY_PLOTNO = document.createElement('canvas'); PLAMY_PLOTNO.width = PLAMY_PLOTNO.height = fh; }
+  const t = PLAMY_PLOTNO.getContext('2d'), bw = b.x1 - b.x0 + 1, bh = b.y1 - b.y0 + 1;
+  t.globalCompositeOperation = 'source-over'; t.clearRect(0, 0, fh, fh);
+  const ile = Math.round(brud * PLAMY_BRUDU.length);
+  for(let j=0;j<ile;j++){
+    const [ox,oy,ow] = PLAMY_BRUDU[j];
+    t.fillStyle = j%2 ? '#883800' : '#503000';
+    // ciało dawnej postaci: 22 px szerokości, tułów od 21/50 wysokości w dół
+    t.fillRect(Math.round(b.x0 + (3+ox)/22*bw), Math.round(b.y0 + (21+oy)/50*bh), Math.max(2, Math.round(ow*0.8)), 2);
+  }
+  t.fillStyle = '#883800';
+  if(brud > 0.35) t.fillRect(b.x0 + Math.round(bw*0.2), b.y0 + Math.round(bh*0.26), 3, 2);   // smuga na policzku
+  if(brud > 0.7)  t.fillRect(b.x0 + Math.round(bw*0.6), b.y0 + Math.round(bh*0.2), 3, 2);
+  t.globalCompositeOperation = 'destination-in';
+  t.drawImage(s.im, i*fh, 0, fh, fh, 0, 0, fh, fh);
+  ctx.drawImage(PLAMY_PLOTNO, 0, 0, fh, fh, dx, dy, Math.round(fh*sk), Math.round(fh*sk));
+}
+const RUCH_POSTACI = {};   // kiedy ostatnio zmieniła się faza chodu – po tym poznajemy, że postać stoi
+/* Rysuje postać z arkusza: środek poziomo w cx, stopy na wysokości stopy.
+   kier<0 odbija w poziomie. wysProc – wysokość postaci rysowanej pikselami
+   (skalujemy tylko, gdy sprite różni się o więcej niż ok. 25%; 0 = nigdy).
+   poza 'siedzi' = klatka siedząca. Zwraca true, gdy narysowała. */
+function rysujPostac(kto, cx, stopy, kier, faza, wPowietrzu, wysProc, poza, brud, tol){
+  const s = arkusz(kto);
+  if(!s) return false;
+  const n = s.n, nowy = n >= 11;
+  let i;
+  if(poza === 'siedzi') i = nowy ? 10 : 0;
+  else if(wPowietrzu) i = nowy ? 8 : 0;
+  else {
+    const r = RUCH_POSTACI[kto] || (RUCH_POSTACI[kto] = {f:faza, ms:0});
+    const ms = performance.now();
+    if(r.f !== faza){ r.f = faza; r.ms = ms; }
+    const stoi = faza === 0 || ms - r.ms > 150;
+    if(stoi) i = nowy ? 9 : 0;
+    else i = nowy ? ((Math.floor(faza*2) % 8) + 8) % 8 : ((Math.floor(faza) % n) + n) % n;
+  }
+  const b = (poza === 'siedzi' && s.bb[i]) ? s.bb[i] : {x0:s.all.x0, x1:s.all.x1, y0:s.all.y0, y1:s.stopy};
+  let sk = 1;
+  if(wysProc && Math.abs(s.wys / wysProc - 1) > (tol || 0.25)) sk = wysProc / s.wys;
+  const cena = poza === 'siedzi';
+  ctx.globalAlpha = 0.25;
+  if(cena) pr(cx-10, stopy+1, 21, 2, '#000000'); else pr(cx-8, stopy-1, 16, 2, '#000000');
+  ctx.globalAlpha = 1;
+  ctx.save();
+  if(kier < 0){ ctx.translate(cx, 0); ctx.scale(-1, 1); ctx.translate(-cx, 0); }
+  const dx = Math.round(cx - sk*(b.x0 + b.x1 + 1)/2), dy = Math.round(stopy - sk*(b.y1 + 1));
+  ctx.drawImage(s.im, i*s.fh, 0, s.fh, s.fh, dx, dy, Math.round(s.fh*sk), Math.round(s.fh*sk));
+  if(brud > 0) plamyBrudu(s, i, brud, dx, dy, sk);
+  ctx.restore();
+  return true;
+}
+/* Sama GŁOWA postaci z arkusza (klatka stojąca 9, od czubka do szyi) – do scen, w których
+   postać leży w łóżku albo wystaje zza mebli. Cięcie w najwęższym wierszu szyi, liczone raz.
+   Rysuje w ramce x,y,w,h (jak dawne zdjęcie-głowa): wysokość głowy = h, środek w poziomie,
+   dół głowy przy dole ramki. o: {flip:true} – odbicie, {rot:rad} – obrót wokół środka ramki.
+   Zwraca true, gdy narysowała; false = rysuj zdjęcie jak dawniej. */
+const GLOWY_ARK = {};
+const DOROSLI_ARK = ['tata','magda','ola','adam'];
+function glowaArkusza(kto){
+  if(GLOWY_ARK[kto] !== undefined && GLOWY_ARK[kto] !== null) return GLOWY_ARK[kto];
+  const s = arkusz(kto);
+  if(!s || GLOWY_ARK[kto] === false) return null;
+  try{
+    const b = s.bb[s.n >= 11 ? 9 : 0];
+    if(!b){ GLOWY_ARK[kto] = false; return null; }
+    const fh = s.fh, bh = b.y1 - b.y0 + 1;
+    const dane = s.im.getContext('2d').getImageData((s.n >= 11 ? 9 : 0)*fh, 0, fh, fh).data;
+    const dor = DOROSLI_ARK.indexOf(kto) >= 0;
+    const od = Math.round(bh*(dor ? 0.20 : 0.34)), doo = Math.round(bh*(dor ? 0.50 : 0.52));
+    let naj = 1e9, ciecie = Math.round(bh*(dor ? 0.35 : 0.46));
+    for(let r=od; r<=doo; r++){
+      let ile = 0; const y = b.y0 + r;
+      for(let x=0;x<fh;x++) if(dane[(y*fh + x)*4 + 3] > 40) ile++;
+      if(ile < naj){ naj = ile; ciecie = r; }
+    }
+    const h = ciecie, c = document.createElement('canvas'); c.width = fh; c.height = h;
+    c.getContext('2d').drawImage(s.im, (s.n >= 11 ? 9 : 0)*fh, b.y0, fh, h, 0, 0, fh, h);
+    const bb = ramkaAlfa(c, 0, 0, fh, h);
+    if(!bb){ GLOWY_ARK[kto] = false; return null; }
+    return GLOWY_ARK[kto] = {c, bb};
+  } catch(e){ GLOWY_ARK[kto] = false; return null; }
+}
+function glowaSprite(glowa, x, y, w, h, o){
+  const g = glowaArkusza(String(glowa).replace('glowa_',''));
+  if(!g) return false;
+  const bw = g.bb.x1 - g.bb.x0 + 1, bh = g.bb.y1 - g.bb.y0 + 1;
+  let sk = h / bh; if(bw*sk > w*1.25) sk = w*1.25 / bw;
+  const dw = Math.round(bw*sk), dh = Math.round(bh*sk);
+  ctx.save();
+  ctx.translate(x + w/2, y + h/2);
+  if(o && o.rot) ctx.rotate(o.rot);
+  if(o && o.flip) ctx.scale(-1, 1);
+  ctx.drawImage(g.c, g.bb.x0, g.bb.y0, bw, bh, -Math.round(dw/2), Math.round(h/2) - dh, dw, dh);
+  ctx.restore();
+  return true;
+}
+/* pojazd z pojedynczego PNG: przycięty do nieprzezroczystych pikseli, szerokość
+   dopasowana do szerokości rysowanego pikselami, dół (koła) na wysokości dol */
+const POJAZDY = {};
+function rysujPojazd(nazwa, lewo, dol, szer){
+  if(POJAZDY[nazwa] === undefined || POJAZDY[nazwa] === null){
+    const im = graf(nazwa);
+    if(!im || POJAZDY[nazwa] === false) return false;
+    try{
+      const b = ramkaAlfa(im, 0, 0, im.naturalWidth, im.naturalHeight);
+      POJAZDY[nazwa] = b ? {im, b} : false;
+    } catch(e){ POJAZDY[nazwa] = false; }
+    if(!POJAZDY[nazwa]) return false;
+  }
+  const p = POJAZDY[nazwa], bw = p.b.x1 - p.b.x0 + 1, bh = p.b.y1 - p.b.y0 + 1;
+  let sk = szer / bw; if(Math.abs(sk - 1) < 0.03) sk = 1;
+  ctx.drawImage(p.im, p.b.x0, p.b.y0, bw, bh, Math.round(lewo), Math.round(dol - bh*sk),
+                Math.round(bw*sk), Math.round(bh*sk));
+  return true;
+}
+/* rekwizyt z PNG wpasowany w ramkę (x,y,w,h) po przycięciu przezroczystości.
+   tryb 'rozciagnij' = dokładnie w ramkę, domyślnie = zachowaj proporcje, wyśrodkuj w poziomie, dół ramki;
+   lustro = odbij poziomo. Zwraca false (brak pliku) – wtedy rysuj po staremu. */
+const SPRITY = {};
+function rysujSprite(nazwa, x, y, w, h, lustro, tryb, mrok){
+  let p = SPRITY[nazwa];
+  if(p === undefined){
+    const im = graf(nazwa); if(!im) return false;
+    try{ const b = ramkaAlfa(im, 0, 0, im.naturalWidth, im.naturalHeight); p = SPRITY[nazwa] = b ? {im, b} : false; }
+    catch(e){ p = SPRITY[nazwa] = false; }
+  }
+  if(!p) return false;
+  const bw = p.b.x1 - p.b.x0 + 1, bh = p.b.y1 - p.b.y0 + 1;
+  let dw = w, dh = h, dx = x, dy = y;
+  if(tryb !== 'rozciagnij'){ const sk = Math.min(w/bw, h/bh); dw = bw*sk; dh = bh*sk; dx = x + (w-dw)/2; dy = y + h - dh; }
+  dx = Math.round(dx); dy = Math.round(dy); dw = Math.round(dw); dh = Math.round(dh);
+  let cel = ctx, cx0 = dx, cy0 = dy, tmp = null;
+  if(mrok > 0){                                   // mrok = 0..1: przyciemnienie (noc) bez wyjścia poza kontur sprite'a
+    tmp = document.createElement('canvas'); tmp.width = dw; tmp.height = dh; cel = tmp.getContext('2d'); cx0 = 0; cy0 = 0;
+  }
+  cel.imageSmoothingEnabled = false;
+  if(lustro){ cel.save(); cel.translate(cx0 + dw, cy0); cel.scale(-1, 1); cel.drawImage(p.im, p.b.x0, p.b.y0, bw, bh, 0, 0, dw, dh); cel.restore(); }
+  else cel.drawImage(p.im, p.b.x0, p.b.y0, bw, bh, cx0, cy0, dw, dh);
+  if(tmp){
+    cel.globalCompositeOperation = 'source-atop'; cel.fillStyle = 'rgba(14,16,48,' + mrok + ')'; cel.fillRect(0, 0, dw, dh);
+    ctx.drawImage(tmp, dx, dy);
+  }
+  return true;
+}
+/* tło z pliku: 1:1 od x = -kamera; gdy poziom szerszy od obrazka, resztę
+   zasłania stare tło rysowane pikselami */
+function rysujTlo(klucz, cam, t){
+  const im = graf('tlo_' + klucz);
+  if(!im){ TLA[klucz](cam, t); return; }
+  if(Math.round(cam) + W > im.naturalWidth) TLA[klucz](cam, t);
+  ctx.drawImage(im, -Math.round(cam), 0);
+}
+
+/* tło minigry z pliku grafika/mg_<nazwa>.png (480x270), przesunięte o dy w pionie;
+   odsłonięty pas wypełnia skrajny wiersz obrazka. Zwraca true, gdy narysowano. */
+function tloMG(nazwa, dy, lustro){
+  const im = graf('mg_' + nazwa);
+  if(!im) return false;
+  dy = dy || 0;
+  ctx.save();
+  if(lustro){ ctx.translate(W, 0); ctx.scale(-1, 1); }          // odbicie w poziomie
+  ctx.drawImage(im, 0, dy);
+  if(dy > 0) ctx.drawImage(im, 0, 0, im.naturalWidth, 1, 0, 0, W, dy);
+  else if(dy < 0) ctx.drawImage(im, 0, im.naturalHeight-1, im.naturalWidth, 1, 0, im.naturalHeight+dy, W, -dy);
+  ctx.restore();
+  return true;
+}
+/* pozioma, kafelkowana wstęga (mg_pas_*): dolna krawędź na linii yDol, przewijana o off */
+function pasMG(nazwa, yDol, off){
+  const im = graf('mg_' + nazwa);
+  if(!im) return false;
+  const w = im.naturalWidth, h = im.naturalHeight;
+  let x = -(((off % w) + w) % w);
+  for(; x < W; x += w) ctx.drawImage(im, Math.round(x), yDol - h);
+  return true;
+}
+
 /* ==================== PALETA I SILNIK SPRITE'ÓW ==================== */
 const PAL = {
   '.': null,
@@ -935,9 +1267,41 @@ const SKORA = '#fecCc5', SKORA_C = '#e09a8a';
 /* plamy brudu na ubranku – dochodzą po kolei, w miarę jak mija dzień */
 const PLAMY_BRUDU = [[5,4,4],[12,8,3],[7,11,5],[15,3,3],[2,9,3],[10,1,4],[6,16,4],[14,13,3]];
 
+function czapkaNaSprite(x, y, kier, u, kto){
+  /* czapka rysowana pikselami na głowie sprite'a (sprite patrzy w prawo, daszek też) */
+  const sa = arkusz(kto); if(!sa) return;
+  let sk = 1; if(Math.abs(sa.wys / 50 - 1) > 0.25) sk = 50 / sa.wys;
+  const b9 = sa.bb[sa.n >= 11 ? 9 : 0] || sa.all;
+  const top = Math.round(y + 50 - sk*(sa.stopy + 1) + sk*b9.y0);
+  ctx.save();
+  if(kier < 0){ ctx.translate(2*x + 22, 0); ctx.scale(-1, 1); }
+  pr(x+3, top-2, 17, 5, u.czapka);
+  pr(x+13, top-2, 7, 5, u.czapkaDodatek);
+  pr(x+9, top+3, 15, 3, u.czapka);
+  pr(x+5, top, 4, 3, '#fffeff');
+  ctx.restore();
+}
 function rysujFranka(px, py, kier, faza, wPowietrzu, opada){
   const x = Math.round(px), y = Math.round(py);
   const b = bohater(), u = b.ubior, st = G.stroj;
+  /* arkusz z grafika/: wariant wg ubrania – kurtka, ręcznik, ubrany (koszulka+spodnie),
+     piżama (nic na sobie). Stany pośrednie (np. same spodnie, czapka) rysujemy
+     pikselami, żeby było widać, co już jest założone. */
+  const kto = b.glowa.replace('glowa_','');
+  /* wybór arkusza: skarpetki i buty go nie zmieniają; czapkę dorysowujemy na głowie sprite'a */
+  let wariant = 'pizama';
+  if(st.kurtka) wariant = 'kurtka';
+  else if(st.recznik) wariant = 'recznik';
+  else if(st.koszulka && st.spodnie) wariant = 'ubrany';
+  else if(st.spodnie) wariant = 'spodnie';          // spodnie + góra od piżamy
+  else if(st.koszulka) wariant = 'koszulka';        // koszulka + dół od piżamy
+  if(wariant){
+    const nazwa = kto + '_' + wariant;
+    if(rysujPostac(arkusz(nazwa) ? nazwa : kto, x+11, y+50, kier, faza, wPowietrzu, 50, null, G.brud)){
+      if(st.czapka && !st.kurtka) czapkaNaSprite(x, y, kier, u, arkusz(nazwa) ? nazwa : kto);   // czapka widoczna na głowie sprite'a
+      return;
+    }
+  }
   ctx.save();
   if(kier < 0){ ctx.translate(2*x + 22, 0); ctx.scale(-1, 1); }
   const kl = ((Math.floor(faza) % 4) + 4) % 4;
@@ -1020,6 +1384,7 @@ function rysujFranka(px, py, kier, faza, wPowietrzu, opada){
 function rysujRodzica(px, py, kier, faza, r, obrysuj){
   const x = Math.round(px), y = Math.round(py);
   const u = r.ubior;
+  if(rysujPostac((r.glowa||'').replace('glowa_',''), x+12, y+58, kier, faza, false, 58, null, 0, 0.05)) return;   // arkusz z grafika/
   ctx.save();
   if(kier < 0){ ctx.translate(2*x + 24, 0); ctx.scale(-1, 1); }
   const kl = ((Math.floor(faza) % 4) + 4) % 4;
@@ -1089,6 +1454,7 @@ const DZIECI = [
    wlosy:'#ac7c00', wlosyJ:'#f8d878', kucyk:false}
 ];
 function glowaDziecka(x, gy, p, macha){
+  if(glowaSprite(p.imie.toLowerCase(), x-11, gy, 22, 22)) return;   // sama głowa z arkusza
   pr(x-9, gy+4, 18, 16, SKORA);
   pr(x-10, gy, 20, 7, p.wlosy);
   pr(x-10, gy, 20, 2, p.wlosyJ);
@@ -1100,6 +1466,7 @@ function glowaDziecka(x, gy, p, macha){
 }
 function rysujDzieckoSiedzi(px, py, p, macha, t){
   const x = Math.round(px), y = Math.round(py);
+  if(rysujPostac(p.imie.toLowerCase(), x, y, 1, 0, false, 0, 'siedzi')) return;   // arkusz z grafika/
   ctx.globalAlpha = 0.25; pr(x-10, y+1, 21, 2, '#000000'); ctx.globalAlpha = 1;
   pr(x-11, y-7, 22, 7, p.spodnie); pr(x-11, y-7, 22, 1, p.spodnieC);   // skrzyżowane nogi
   obrys(x-11, y-7, 22, 7);
@@ -1116,6 +1483,7 @@ function rysujDzieckoSiedzi(px, py, p, macha, t){
 }
 function rysujDziecko(px, py, kier, faza, p){
   const x = Math.round(px), y = Math.round(py);
+  if(rysujPostac(p.imie.toLowerCase(), x+11, y+50, kier, faza, false, 50)) return;   // arkusz z grafika/
   ctx.save();
   if(kier < 0){ ctx.translate(2*x + 22, 0); ctx.scale(-1, 1); }
   const k = CHOD[((Math.floor(faza) % 4) + 4) % 4];
@@ -3281,6 +3649,11 @@ function rysujOkno(d, swieci, t){
 }
 function rysujSamochod(x,y,swieci,t){
   x=Math.round(x); y=Math.round(y);
+  if(rysujPojazd('auto_duze', x, y+64, 115)){          // sprite z grafika/
+    if(swieci && Math.floor(t/8)%2===0){ ctx.globalAlpha = 0.55; pr(x+108,y+30,10,10,'#f8d878'); ctx.globalAlpha = 1; }
+    if(swieci) strzalka(x+57, y-12, t);
+    return;
+  }
   const taxi = bohater().pojazd === 'taxi';
   const kol  = taxi ? '#f8d878' : '#d82800';
   const kolJ = taxi ? '#fffeff' : '#fe8170';
@@ -3317,7 +3690,7 @@ function strzalka(x,y,t){
 
 function rysujGre(){
   const p = POZ()[G.poziom], g = G.gracz;
-  TLA[p.tlo](G.kamera, G.t);
+  rysujTlo(p.tlo, G.kamera, G.t);
   ctx.save();
   ctx.translate(-Math.round(G.kamera), 0);
   for(const pl of p.platformy) rysujPlatforme(pl);
@@ -3559,11 +3932,15 @@ function rysujSwiatlo(){
   const podloga = jasno ? '#ac7c00' : '#191428';
   const kontur  = jasno ? '#503000' : '#0d0e20';
 
+  if(tloMG('swiatlo', -28)){
+    if(!jasno){ ctx.globalAlpha = 0.84; pr(0,0,W,H,'#181a3a'); ctx.globalAlpha = 1; }   // ciemność na tym samym obrazku
+  } else {
   pr(0,0,W,H,sciana);
   for(let i=0;i<W;i+=16) pr(i,0,8,206,pasek);
   pr(0,206,W,4,kontur);
   pr(0,210,W,H-210,podloga);
   for(let i=0;i<W;i+=22) pr(i,210,1,H-210,kontur);
+  }
 
   // lampa pod sufitem
   pr(238,0,4,26,jasno ? '#503000' : '#0d0e20');
@@ -3616,11 +3993,15 @@ function rysujSwiatlo(){
 
   // łóżko z Frankiem – leży pod kołdrą i wyciąga rączkę do ściany
   const u = bohater().ubior;
+  const lozkoPNG = rysujSprite('lozko', 58, 148, 150, 76, false, 'rozciagnij', jasno ? 0 : 0.6);
+  if(!lozkoPNG){
   pr(58,168,150,10, jasno ? '#ac7c00' : '#241d3a');            // zagłówek
   pr(58,178,150,46, jasno ? '#b71e7b' : '#2b1436'); obrys(58,178,150,46);
   pr(64,166,44,16,'#fffeff'); obrys(64,166,44,16);             // poduszka
+  }
   const gl = obraz(bohater().glowa);
-  if(gl) ctx.drawImage(gl, 74, 148, 24, 22);
+  if(glowaSprite(bohater().glowa, 74, 148, 24, 22)){}
+  else if(gl) ctx.drawImage(gl, 74, 148, 24, 22);
   else pr(74,148,24,22,SKORA);
 
   // rączka: od ramienia w łóżku do dłoni na ścianie
@@ -3637,10 +4018,14 @@ function rysujSwiatlo(){
   pr(hx-4, hy-4, 8, 3, '#ffe4dc');
 
   // kołdra na wierzchu – zasłania resztę Franka
+  if(lozkoPNG){                                                // ta sama kołdra z PNG, jeszcze raz na wierzch
+    ctx.save(); ctx.beginPath(); ctx.rect(112, 0, 120, H); ctx.clip();
+    rysujSprite('lozko', 58, 148, 150, 76, false, 'rozciagnij', jasno ? 0 : 0.6); ctx.restore();
+  } else {
   pr(104,180,104,40, jasno ? '#fec4ea' : '#3a2350');
   for(let j=0;j<40;j+=8) pr(104,180+j,104,2, jasno ? '#fe6ecc' : '#472a60');
   obrys(104,180,104,40);
-
+  }
   if(!sw.zapalone){
     for(let i=0;i<3;i++){                                       // zzz nad głową
       const f = (G.t*0.6 + i*30) % 90;
@@ -3722,7 +4107,7 @@ function aktualizujWstawanie(){
 function rysujWstawanie(){
   const w = G.wstawanie;
   const u = bohater().ubior;
-  TLA[bohater().sypialnia](0, G.t);
+  rysujTlo(bohater().sypialnia, 0, G.t);
 
   // podłoga i łóżko
   pr(0,232,W,H-232,'#ac7c00'); pr(0,232,W,2,'#e45c10');
@@ -3740,7 +4125,8 @@ function rysujWstawanie(){
   if(wyj <= 0){                                        // jeszcze w łóżku – widać głowę
     const gy = 174 - Math.round(siada*28) + drg;
     const gl = obraz(bohater().glowa);
-    if(gl) ctx.drawImage(gl, 250, gy, 24, 22); else pr(250, gy, 24, 22, SKORA);
+    if(glowaSprite(bohater().glowa, 250, gy, 24, 22)){}
+    else if(gl) ctx.drawImage(gl, 250, gy, 24, 22); else pr(250, gy, 24, 22, SKORA);
     pr(246, gy+21, 32, 12, u.pizama);
     pr(246, gy+24, 32, 2, u.pizamaPas);
   }
@@ -4092,7 +4478,8 @@ function rysujSiedzacego(){
   obrys(x, ty, 14, 16);
   // głowa ze zdjęcia
   const gl = obraz(b.glowa), gw = b.glowaW, gh = b.glowaH;
-  if(gl) ctx.drawImage(gl, x + 7 - Math.round(gw/2), ty - gh + 2 + kiw, gw, gh);
+  if(glowaSprite(b.glowa, x + 7 - Math.round(gw/2), ty - gh + 2 + kiw, gw, gh)){}
+  else if(gl) ctx.drawImage(gl, x + 7 - Math.round(gw/2), ty - gh + 2 + kiw, gw, gh);
   else pr(x-4, ty-22+kiw, 22, 22, SKORA);
 }
 function rysujStrumien(s){
@@ -4119,9 +4506,11 @@ function rysujStrumien(s){
 }
 function rysujLazienke(){
   // łazienka w kaflach
+  if(!tloMG('lazienka_pusta')){
   pr(0,0,W,H,'#c0dfff');
   for(let j=0;j<11;j++) for(let i=0;i<24;i++){
     pr(i*20,j*20,19,19,'#d3d2ff'); pr(i*20,j*20,19,1,'#fffeff'); pr(i*20,j*20+18,19,1,'#9290ff');
+  }
   }
   pr(0,214,W,H-214,'#c0dfff');
   for(let i=0;i<W;i+=12) pr(i,216,1,H-216,'#9290ff');
@@ -4803,11 +5192,32 @@ function rurka(x1,y1,x2,y2,kol,gr){
   ctx.strokeStyle=kol; ctx.lineWidth=gr; ctx.lineCap='butt';
   ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
 }
+/* rower z PNG: koła sprite'a leżą w piksel w piksel na dawnych piastach (x-18 / x+18, y+11),
+   szprychy kręcą się nadal z kodu; jeździec z arkusza Poli (klatka siedząca) zamiast tułowia i głowy */
+function rysujRowerPNG(x, y, obrot, b){
+  const kto = b.glowa.replace('glowa_', '');
+  const ark = arkusz(kto + '_kurtka') ? kto + '_kurtka' : kto;
+  if(!graf('rower') || !arkusz(ark)) return false;
+  if(!rysujSprite('rower', x-32, y-20, 60, 44, false, 'rozciagnij')) return false;
+  for(const hx of [x-18.5, x+18]){
+    const hy = y+10.5;
+    ctx.strokeStyle = '#5a5a6a'; ctx.lineWidth = 1;
+    for(let i=0;i<4;i++){
+      const a = obrot + i*Math.PI/4, dx = Math.cos(a)*10, dy = Math.sin(a)*10;
+      ctx.beginPath(); ctx.moveTo(hx-dx, hy-dy); ctx.lineTo(hx+dx, hy+dy); ctx.stroke();
+    }
+    pr(Math.round(hx)-2, Math.round(hy)-2, 4, 4, '#4f4f4f');
+  }
+  rysujPostac(ark, x-8, y+RIDER_DY, 1, 0, false, 50, 'siedzi', 0);
+  return true;
+}
+const RIDER_DY = 10;
 /* Pola jedzie do przedszkola rowerem – nogi kręcą się razem z korbą */
 function rysujRowerPoli(x, y, t){
   const j = G.jazda, b = bohater(), u = b.ubior;
   const obrot = j ? j.obrotKola : t*0.1;
   ctx.globalAlpha=0.25; pr(x-28,y+20,56,4,'#000000'); ctx.globalAlpha=1;
+  if(rysujRowerPNG(x, y, obrot, b)) return;
 
   const tylX = x-18, przodX = x+18, hubY = y+11;
   const korbaX = x-1, korbaY = y+12;
@@ -4854,7 +5264,8 @@ function rysujRowerPoli(x, y, t){
 
   // głowa ze zdjęcia i różowy kask
   const gl = obraz(b.glowa);
-  if(gl) ctx.drawImage(gl, x-19, y-37, 18, 18);
+  if(glowaSprite(b.glowa, x-19, y-37, 18, 18)){}
+  else if(gl) ctx.drawImage(gl, x-19, y-37, 18, 18);
   else pr(x-19, y-37, 18, 18, SKORA);
   pr(x-20, y-40, 20, 5, u.czapka); pr(x-20, y-40, 20, 2, '#fffeff');
   pr(x-21, y-36, 4, 2, u.czapka);
@@ -4868,6 +5279,9 @@ function rysujAutoFranka(x,y,t){
   const pojazd = (G.jazda && G.jazda.pojazd) || b.pojazd || 'auto';
   if(pojazd === 'rower'){ rysujRowerPoli(x, y, t); return; }
   ctx.globalAlpha=0.25; pr(x-32,y+20,64,4,'#000000'); ctx.globalAlpha=1;
+
+  const spr = pojazd === 'autobus' ? 'autobus' : pojazd === 'taxi' ? 'taxi_male' : 'auto_male';
+  if(rysujPojazd(spr, x-34, y+23, 68)) return;       // sprite z grafika/ (bez twarzy w oknach)
 
   if(pojazd === 'autobus'){
     // autobus: pudełko z trzema szybami i drzwiami harmonijkowymi
@@ -4915,7 +5329,9 @@ function rysujAutoFranka(x,y,t){
 function rysujJazde(){
   const j = G.jazda;
   pr(0,0,W,130,'#5c94fc');
+  const pasJ = pasMG('pas_ulica', 130, j.dystans*0.42);
   slonce(30,18,26);
+  if(!pasJ){
   const c1 = -Math.round(j.dystans*0.12)%700;
   for(let k=0;k<2;k++) for(const [x,y] of [[80,30],[280,18],[520,38]])
     rysujSpr('ch',CHMURA, x+c1+k*700, y, false);
@@ -4938,6 +5354,7 @@ function rysujJazde(){
     pr(x,104,8,28,'#503000'); pr(x,104,3,28,'#883800');
     pr(x-10,62,28,8,'#00a800'); pr(x-16,70,40,14,'#00a800'); pr(x-10,84,28,8,'#00a800');
     pr(x-10,62,28,2,'#58d854'); pr(x-16,70,8,3,'#58d854'); pr(x+4,76,10,4,'#007800'); }
+  }
 
   pr(0,128,W,10,'#58d854'); pr(0,131,W,H-131,'#00a800');
   pr(0,131,W,110,'#4f4f4f'); pr(0,131,W,2,'#bcbcbc'); pr(0,239,W,2,'#bcbcbc');
@@ -5079,7 +5496,9 @@ function rysujWyscig(){
   const w = G.wyscig;
   const kam = Math.max(0, Math.min(META_WYSCIGU - W + 140, w.x - 120));
   pr(0,0,W,150,'#5c94fc');
+  const pasW = pasMG('pas_ulica', 162, kam*0.55);
   slonce(392,16,32);
+  if(!pasW){
   const c1 = -Math.round(kam*0.15)%620;
   for(let k=0;k<2;k++) for(const [x,y] of [[70,26],[300,44],[500,20]])
     rysujSpr('ch',CHMURA, x+c1+k*620, y, false);
@@ -5100,6 +5519,7 @@ function rysujWyscig(){
     pr(x,118,8,32,'#503000'); pr(x,118,3,32,'#883800');
     pr(x-10,80,28,8,'#00a800'); pr(x-16,88,40,14,'#00a800'); pr(x-10,102,28,8,'#00a800');
     pr(x-10,80,28,2,'#58d854'); pr(x+4,94,10,4,'#007800'); }
+  }
 
   // trawnik, chodnik, jezdnia
   pr(0,150,W,12,'#58d854'); pr(0,158,W,4,'#00a800');
@@ -5345,7 +5765,7 @@ function aktualizujKolko(){
 }
 function rysujKolko(){
   const k = G.kolko;
-  TLA.sala(0, G.t);
+  rysujTlo('sala', 672, G.t);
   // dywan w kółko
   elipsa(KRAG.cx, KRAG.cy + 10, KRAG.rx + 26, KRAG.ry + 24, '#a80020');
   elipsa(KRAG.cx, KRAG.cy + 10, KRAG.rx + 18, KRAG.ry + 17, '#f8d878');
@@ -5413,7 +5833,7 @@ function rysujKolko(){
 function franekWScenie(x, y, faza){ rysujFranka(x, y, 1, faza, false, false); }
 const SCENY_DNIA = [
   { tytul:'ZABAWA KLOCKAMI', glos:'dzien_klocki', rysuj(t){
-      TLA.sala(0, t);
+      rysujTlo('sala', 672, t);
       const kolory = ['#d82800','#f8d878','#3cbcfc','#58d854','#fe6ecc','#fc9838'];
       const ile = 2 + Math.min(4, Math.floor(t/50));
       for(let i=0;i<ile;i++){
@@ -5428,9 +5848,12 @@ const SCENY_DNIA = [
       pr(141, 212, 8, 3, SKORA);                  // rączka wyciągnięta do klocka
     }},
   { tytul:'MALOWANIE FARBAMI', glos:'dzien_farby', rysuj(t){
-      TLA.sala(0, t);
+      rysujTlo('sala', 672, t);
+      /* sztaluga z PNG: biała kartka sprite'a (x 26..104, y 22..89 w pliku) leży dokładnie na dawnym papierze 300,110,84x64 */
+      if(!rysujSprite('sztaluga', 291, 89, 102, 124, false, 'rozciagnij')){
       pr(312, 172, 6, 64, '#883800'); pr(368, 172, 6, 64, '#883800');   // sztaluga
       pr(300, 110, 84, 64, '#fffeff'); obrys(300, 110, 84, 64);
+      }
       const kleksy = [[320,126,'#d82800'],[350,134,'#0058f8'],[330,154,'#58d854'],
                       [364,118,'#f8d878'],[312,146,'#fe6ecc'],[362,156,'#fc9838']];
       const ile = Math.min(kleksy.length, 1 + Math.floor(t/40));
@@ -5443,7 +5866,7 @@ const SCENY_DNIA = [
       if(t % 30 === 0) iskry(292, 190, ['#d82800','#0058f8','#f8d878'], 5);
     }},
   { tytul:'OBIADEK', glos:'dzien_obiad', rysuj(t){
-      TLA.sala(0, t);
+      rysujTlo('sala', 672, t);
       franekWScenie(166, 148, 0);                                        // siedzi przy stole
       pr(140, 190, 200, 11, '#ac7c00'); obrys(140, 190, 200, 11);        // blat zasłania nogi
       pr(160, 201, 10, 34, '#883800'); pr(310, 201, 10, 34, '#883800');
@@ -5454,14 +5877,15 @@ const SCENY_DNIA = [
       if(Math.floor(t/30)%2 === 0) napis('MNIAM!', 320, 138, '#f8d878', '#000000', 1.6);
     }},
   { tytul:'LEŻAKOWANIE', glos:'dzien_lezak', rysuj(t){
-      TLA.sala(0, t);
+      rysujTlo('sala', 672, t);
       ctx.globalAlpha = 0.45; pr(0, 0, W, H, '#0000bc'); ctx.globalAlpha = 1;
       for(const x of [90, 250]){
         pr(x, 208, 130, 26, '#3cbcfc'); obrys(x, 208, 130, 26);
         pr(x+6, 200, 34, 10, '#fffeff'); obrys(x+6, 200, 34, 10);
       }
       const gl = obraz(bohater().glowa);
-      if(gl) ctx.drawImage(gl, 100, 186, 24, 22); else pr(100, 186, 24, 22, SKORA);
+      if(glowaSprite(bohater().glowa, 100, 186, 24, 22)){}
+      else if(gl) ctx.drawImage(gl, 100, 186, 24, 22); else pr(100, 186, 24, 22, SKORA);
       pr(126, 204, 96, 14, '#fec4ea'); pr(126, 208, 96, 2, '#fe6ecc');
       glowaDziecka(278, 190, DZIECI[1], false);                      // koleżanka śpi obok
       pr(292, 204, 84, 14, '#b3f3cc'); pr(292, 208, 84, 2, '#58d854');
@@ -5471,10 +5895,12 @@ const SCENY_DNIA = [
       }
     }},
   { tytul:'PLAC ZABAW', glos:'dzien_plac', rysuj(t){
+      if(!tloMG('plac')){
       pr(0,0,W,H,'#5c94fc'); slonce(400, 24, 32);
       for(const [x,y] of [[60,40],[220,26],[330,52]]) rysujSpr('ch', CHMURA, x, y, false);
       pr(0,150,W,H-150,'#00a800'); pr(0,150,W,6,'#58d854');
       drzewo(60, 150);
+      }
       pr(150, 214, 120, 24, '#f7d8a5'); obrys(150, 214, 120, 24);       // piaskownica
       pr(154, 210, 112, 6, '#e4e594');
       pr(330, 100, 8, 130, '#bcbcbc'); pr(392, 150, 8, 80, '#bcbcbc');  // zjeżdżalnia
@@ -5600,7 +6026,9 @@ function rysujLapanie(){
   kam = Math.max(kam, l.x - 330);
   kam = Math.max(0, Math.min(l.meta - W + 150, kam));
   pr(0,0,W,150,'#5c94fc');
+  const pasL = pasMG('pas_ogrody', 158, kam*0.5);
   slonce(400, 20, 30);
+  if(!pasL){
   const c1 = -Math.round(kam*0.15)%620;
   for(let k=0;k<2;k++) for(const [x,y] of [[60,28],[300,46],[500,22]])
     rysujSpr('ch',CHMURA, x+c1+k*620, y, false);
@@ -5611,6 +6039,7 @@ function rysujLapanie(){
     ctx.beginPath(); ctx.moveTo(x-10,88); ctx.lineTo(x+55,52); ctx.lineTo(x+120,88); ctx.closePath(); ctx.fill();
     pr(x+16,104,28,22,'#64b0ff'); obrys(x+16,104,28,22);
     pr(x+64,104,28,22,'#64b0ff'); obrys(x+64,104,28,22);
+  }
   }
   pr(0,150,W,14,'#58d854'); pr(0,160,W,4,'#00a800');
   pr(0,164,W,H-164,'#00a800');
@@ -5708,6 +6137,8 @@ function aktualizujTankowanie(){
 }
 /* wnętrze autobusu: fotele, szyba z uciekającą ulicą i żółty kasownik */
 function scenaAutobusu(k){
+  const tloBus = tloMG('autobus');
+  if(!tloBus){
   pr(0,0,W,H,'#b3f3cc');
   pr(0,0,W,26,'#00a800'); pr(0,26,W,3,'#007800');
   // szyba, za którą przesuwa się ulica
@@ -5722,6 +6153,7 @@ function scenaAutobusu(k){
   // poręcz pod sufitem
   pr(0,34,W,4,'#bcbcbc');
   for(let x=40;x<W;x+=60){ pr(x,38,3,14,'#bcbcbc'); pr(x-5,52,13,3,'#f8d878'); }
+  }
   // podłoga i fotele
   pr(0,166,W,H-166,'#4f4f4f'); pr(0,166,W,3,'#adadad');
   for(let x=20;x<200;x+=84){
@@ -5763,13 +6195,23 @@ function rysujTankowanie(){
   // auto taty
   rysujSamochod(150, 130, false, G.t);
   // dystrybutor
+  /* dystrybutor z PNG: okienko w pliku jest przezroczyste, więc licznik (kod) rysujemy pod spodem;
+     własny wąż z pliku obcinamy (x > 330) – wąż zostaje rysowany kodem */
+  const pompaPNG = !!graf('dystrybutor');
+  if(pompaPNG){
+    pr(300, 104, 26, 20, '#000000'); pr(302, 106, 22, 16, '#b8f818');
+    napis(Math.round(k.ile) + '%', 313, 114, '#000000', null, 1);
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, 330, H); ctx.clip();
+    rysujSprite('dystrybutor', 293, 96, 47, 70, false, 'rozciagnij'); ctx.restore();
+  } else {
   pr(290, 96, 46, 70, '#d82800'); obrys(290, 96, 46, 70);
   pr(296, 102, 34, 22, '#000000'); pr(298, 104, 30, 18, '#b8f818');
   napis(Math.round(k.ile) + '%', 313, 113, '#000000', null, 1);
   pr(296, 130, 34, 30, '#a80020');
+  }
   // wąż od dystrybutora do wlewu
   ctx.strokeStyle = '#2b2b33'; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(292, 124);
+  ctx.beginPath(); ctx.moveTo(pompaPNG ? 297 : 292, 124);
   ctx.bezierCurveTo(276, 152, 266, 158, 254, 174); ctx.stroke();
   pr(246, 168, 11, 10, '#f8d878'); obrys(246, 168, 11, 10);
   // tata i Franek przy wlewie
@@ -5908,7 +6350,7 @@ function rysujDom(){
     rysujDebug(); return;
   }
 
-  TLA.przedpokoj(0, G.t);
+  rysujTlo('przedpokoj', 0, G.t);
   pr(0,235,W,H-235,'#ac7c00'); pr(0,235,W,2,'#e45c10');
   rysujMame(330, 178, -1, 0);
   rysujFranka(180, 186, 1, 0, false, false);
@@ -5947,6 +6389,7 @@ function rysujDom(){
    po kolacji czeka go kąpiel. */
 /* ogródek po drugiej stronie płotu – tu Franek jest już u Igora */
 function ogrodekIgora(t){
+  if(tloMG('ogrodek')) return;
   pr(0,0,W,H,'#5c94fc');
   slonce(44,22,30);
   for(const [x,y] of [[150,38],[300,24],[420,48]]) rysujSpr('ch', CHMURA, x, y, false);
@@ -6161,12 +6604,13 @@ function rysujCialoDoMycia(){
   pr(242,210,28,14,SKORA); obrys(242,210,28,14);        // prawa stopa
   pr(230,92,20,14,SKORA);  obrys(230,92,20,14);         // szyja
   const gl = obraz(bohater().glowa);
-  if(gl && gl.naturalWidth) ctx.drawImage(gl, 216, 50, 48, 44);
+  if(glowaSprite(bohater().glowa, 216, 50, 48, 44)){}
+  else if(gl && gl.naturalWidth) ctx.drawImage(gl, 216, 50, 48, 44);
   else { pr(216,50,48,44,SKORA); obrys(216,50,48,44); }
 }
 function rysujKapiel(){
   const k = G.kapiel;
-  TLA.lazienka(0, G.t);
+  rysujTlo('lazienka', 120, G.t);
   // prysznic i mata
   pr(300,26,8,44,'#bcbcbc'); pr(262,66,50,8,'#bcbcbc'); obrys(262,66,50,8);
   for(let i=0;i<10;i++){
@@ -6317,16 +6761,19 @@ function aktualizujKsiazke(){
 }
 /* pokój wieczorem: łóżko z Frankiem, lampka nocna i tata na brzegu łóżka */
 function pokojWieczorem(jasnosc){
-  TLA.sypialnia(0, G.t);
+  rysujTlo('sypialnia', 480, G.t);
   ctx.globalAlpha = 0.55 * (1 - jasnosc*0.35); pr(0,0,W,H,'#0000bc'); ctx.globalAlpha = 1;
+  if(!rysujSprite('lozko', 92, 154, 238, 82, false, 'rozciagnij')){
   pr(96,196,230,40,'#b71e7b'); obrys(96,196,230,40);           // łóżko
   pr(96,190,230,8,'#fe6ecc');
   pr(92,150,8,86,'#ac7c00'); obrys(92,150,8,86);
   pr(322,164,8,72,'#ac7c00'); obrys(322,164,8,72);
   pr(104,182,54,14,'#fffeff'); obrys(104,182,54,14);           // poduszka
   pr(158,186,160,10,'#fec4ea'); pr(158,190,160,2,'#fe6ecc');   // kołdra
+  }
   const gl = obraz(bohater().glowa);
-  if(gl && gl.naturalWidth) ctx.drawImage(gl, 116, 162, 30, 27);
+  if(glowaSprite(bohater().glowa, 116, 162, 30, 27)){}
+  else if(gl && gl.naturalWidth) ctx.drawImage(gl, 116, 162, 30, 27);
   else pr(116,162,30,27,SKORA);
   // lampka nocna
   pr(410,204,34,32,'#ac7c00'); obrys(410,204,34,32);
@@ -6493,6 +6940,7 @@ function aktualizujSen(){
 function rysujSen(){
   const s = G.sen;
   // nocne niebo z gwiazdkami
+  if(!tloMG('noc_snieg')){
   pr(0,0,W,H,'#0b0c3c');
   for(let i=0;i<40;i++){
     const x = (i*97) % W, y = (i*53) % 150;
@@ -6509,10 +6957,12 @@ function rysujSen(){
     ctx.closePath(); ctx.fill();
     pr(x-2, 200, 4, 8, '#503000');
   }
+  }
   // kotki – rysowane w podwójnej skali, żeby było je dobrze widać
   for(let i=0;i<KOTKI_SNU.length;i++){
     const k = KOTKI_SNU[i];
     const skok = Math.round(Math.abs(Math.sin((G.t + i*30)*0.06))*5);
+    if(rysujSprite('kotek', k.x - 4, k.y - skok - 12, 40, 44)) continue;
     ctx.save(); ctx.translate(k.x, k.y - skok); ctx.scale(2,2);
     rysujSpr('kotek', KOTEK, 0, 0, i === 1);
     pr(4, 5, 2, 2, '#3cbcfc'); pr(10, 5, 2, 2, '#3cbcfc');   // oczka
@@ -6530,11 +6980,16 @@ function rysujSen(){
 
   // Franek śpi w rogu – to wszystko dzieje mu się w głowie
   pr(0,212,152,58,'#3a2a6a'); obrys(0,212,152,58);
+  const lozkoSen = rysujSprite('lozko', 8, 196, 134, 68, false, 'rozciagnij');
+  if(!lozkoSen){
   pr(8,226,130,32,'#b71e7b'); obrys(8,226,130,32);
   pr(14,220,44,12,'#fffeff'); obrys(14,220,44,12);
+  }
   const gl = obraz(bohater().glowa);
-  if(gl && gl.naturalWidth) ctx.drawImage(gl, 20, 202, 28, 25); else pr(20,202,28,25,SKORA);
-  pr(58,222,78,8,'#fec4ea');
+  if(glowaSprite(bohater().glowa, 20, 202, 28, 25)){}
+  else if(gl && gl.naturalWidth) ctx.drawImage(gl, 20, 202, 28, 25); else pr(20,202,28,25,SKORA);
+  if(lozkoSen){ ctx.save(); ctx.beginPath(); ctx.rect(56, 0, 100, H); ctx.clip(); rysujSprite('lozko', 8, 196, 134, 68, false, 'rozciagnij'); ctx.restore(); }
+  else pr(58,222,78,8,'#fec4ea');
   for(let i=0;i<3;i++){
     const f = (G.t*0.7 + i*30) % 90;
     napis('Z', 60 + f*0.4, 200 - f*0.5, '#fffeff', '#000000', 1 + i*0.4);
@@ -6619,6 +7074,7 @@ function rysujUstawienia(){
   rysujDebug();
 }
 function rysujWybor(){
+  if(!tloMG('wybor')){
   pr(0,0,W,H,'#0000bc');
   for(let i=0;i<50;i++){
     const x=(i*97)%W, y=(i*53)%120;
@@ -6626,6 +7082,7 @@ function rysujWybor(){
   }
   pr(0,210,W,H-210,'#007800'); pr(0,210,W,3,'#58d854');
   for(let i=0;i<W;i+=6) pr(i,207,3,4,'#b8f818');
+  }
   napis('KIM CHCESZ GRAĆ?', 240, 40, '#f8d878', '#000000', 3);
 
   const opcje = ['franek','pola'];
@@ -6652,6 +7109,7 @@ function rysujWybor(){
 }
 
 function rysujWyborOpiekuna(){
+  if(!tloMG('wybor')){
   pr(0,0,W,H,'#0000bc');
   for(let i=0;i<50;i++){
     const x=(i*97)%W, y=(i*53)%120;
@@ -6659,6 +7117,7 @@ function rysujWyborOpiekuna(){
   }
   pr(0,210,W,H-210,'#007800'); pr(0,210,W,3,'#58d854');
   for(let i=0;i<W;i+=6) pr(i,207,3,4,'#b8f818');
+  }
   napis('Z KIM DO PRZEDSZKOLA?', 240, 34, '#f8d878', '#000000', 2);
 
   const warianty = OPIEKUNOWIE[G.kto];
@@ -6681,6 +7140,7 @@ function rysujWyborOpiekuna(){
   if(Math.floor(G.t/20)%2===0) napis('NACIŚNIJ  ^  ŻEBY ZACZĄĆ', 240, 236, '#f8d878', '#000000', 2);
 }
 function rysujIntro(){
+  if(!tloMG('intro', 0, true)){
   pr(0,0,W,H,'#0000bc');
   for(let i=0;i<50;i++){
     const x=(i*97)%W, y=(i*53)%150;
@@ -6690,6 +7150,7 @@ function rysujIntro(){
   for(let i=0;i<W;i+=6) pr(i,197,3,4,'#b8f818');
   slonce(398,22,30);
   rysujSpr('ch',CHMURA, 60, 30, false); rysujSpr('ch',CHMURA, 150, 96, false);
+  }
 
   const boh = bohater();
   const dopelniacz = G.kto === 'franek' ? 'FRANKA' : 'POLI';
@@ -6722,6 +7183,7 @@ function rysujKarte(){
   rysujDebug();
 }
 function rysujKoniec(){
+  if(!tloMG('koniec', -48)){
   pr(0,0,W,H,'#5c94fc');
   pr(0,180,W,H-180,'#00a800'); pr(0,180,W,3,'#58d854');
   pr(280,30,140,150,'#fe6ecc'); obrys(280,30,140,150);
@@ -6730,6 +7192,7 @@ function rysujKoniec(){
   pr(296,52,32,26,'#64b0ff'); obrys(296,52,32,26);
   pr(372,52,32,26,'#64b0ff'); obrys(372,52,32,26);
   pr(332,110,36,70,'#f8d878'); obrys(332,110,36,70);
+  }
   napis(bohater().koniecDom, 350, 24, '#fffeff', '#000000', 1.3);
 
   const b = Math.floor(Math.sin(G.t*0.08)*2);
@@ -6841,9 +7304,11 @@ function jabluszko(cx, cy, jasne){
 }
 function rysujLiczenie(){
   const l = G.liczenie;
+  if(!tloMG('tablica_niebo', -6)){
   pr(0,0,W,H,'#5c94fc');
   pr(0,225,W,H-225,'#ac7c00'); pr(0,225,W,3,'#e4e594');
   slonce(432, 34, 20);
+  }
 
   // dwa talerzyki z jabłuszkami i plus pomiędzy
   const grupy = [{n:l.a, x:118}, {n:l.b, x:330}];
@@ -7098,9 +7563,11 @@ function rysujTorOdcinek(cx, cy, dir){
 }
 function rysujKolejke(){
   const k = G.kolejka;
+  if(!tloMG('dywan', -14)){
   pr(0,0,W,H,'#0058f8');
   pr(0,0,W,H,'#3cbcfc'); pr(0,240,W,30,'#00a800'); pr(0,240,W,3,'#58d854');
   for(let x=0;x<W;x+=24) for(let y=20;y<240;y+=24) pr(x, y, 2, 2, '#64b0ff');  // dywan
+  }
 
   for(const t of k.tory){
     const cx = KOL_X + t.kx*KOL_POLA + KOL_POLA/2, cy = KOL_Y + t.ky*KOL_POLA + KOL_POLA/2;
@@ -7214,6 +7681,8 @@ function aktualizujBabe(){
 /* Baba Jaga: odwrócona tyłem śpiewa, obrócona – patrzy wielkimi oczami */
 function rysujBabe(x, y, patrzy, t){
   const kolysanie = patrzy ? 0 : Math.round(Math.sin(t*0.16)*2);
+  /* sprite: patrzy = twarzą do dzieci (w lewo), odwrócona = lustro (tyłem) */
+  if(rysujSprite('baba_jaga', x-26, y-78+kolysanie, 52, 82, !patrzy)) return;
   pr(x-14, y-34+kolysanie, 28, 34, '#7527fe');            // suknia
   pr(x-14, y-34+kolysanie, 28, 3, '#a45cff');
   obrys(x-14, y-34+kolysanie, 28, 34);
@@ -7241,11 +7710,13 @@ function rysujBabe(x, y, patrzy, t){
 }
 function rysujBabeJage(){
   const b = G.baba;
+  if(!tloMG('laka', -14)){
   pr(0,0,W,H,'#5c94fc'); slonce(60, 34, 26);
   for(const [x,y] of [[150,30],[300,48],[420,22]]) rysujSpr('ch', CHMURA, x, y, false);
   pr(0,200,W,H-200,'#00a800'); pr(0,200,W,4,'#58d854');
   drzewo(40, 200);
   for(let x=6;x<W;x+=40) pr(x, 196, 3, 6, '#b8f818');      // kępki trawy
+  }
 
   pr(BABA_META+16, 150, 3, 78, '#fffeff');                 // słupek mety
   for(let i=0;i<5;i++) pr(BABA_META+19, 150+i*8, 10, 4, i%2 ? '#000000' : '#d82800');
@@ -7356,10 +7827,12 @@ function rysujMebelLawy(m, t){
 }
 function rysujLawe(){
   const l = G.lawa;
+  if(!tloMG('salon')){
   pr(0,0,W,H,'#f7d8a5');                                   // ściana salonu
   for(let x=0;x<W;x+=60) pr(x, 20, 2, LAWA_POZIOM-20, '#e4c08a');
   pr(40, 60, 90, 60, '#64b0ff'); obrys(40, 60, 90, 60);    // okno
   pr(84, 60, 3, 60, '#fffeff'); pr(40, 88, 90, 3, '#fffeff');
+  }
 
   for(const m of LAWA_MEBLE) rysujMebelLawy(m, G.t);
   if(l.ups === 0 || Math.floor(G.t/4)%2===0)
@@ -7673,15 +8146,18 @@ function obrysKola(cx, cy, r){
 }
 function rysujStol(){
   const s = G.stol;
+  if(!tloMG('jadalnia')){
   pr(0,0,W,H,'#b3f3cc');
   for(let x=0;x<W;x+=48) pr(x, 20, 3, 100, '#96e0b8');
   pr(0,236,W,34,'#ac7c00'); pr(0,236,W,3,'#e4c08a');
+  }
 
   for(let i=0;i<STOL_MIEJSCA.length;i++){                 // krzesła z domownikami
     const m = STOL_MIEJSCA[i];
     pr(m.x-22, 96, 44, 52, '#883800'); obrys(m.x-22, 96, 44, 52);
     const gl = obraz(STOL_MIEJSCA[i].glowa);
-    if(gl) ctx.drawImage(gl, m.x-12, 70, 24, 22); else pr(m.x-12, 70, 24, 22, SKORA);
+    if(glowaSprite(m.glowa, m.x-12, 70, 24, 22)){}
+    else if(gl) ctx.drawImage(gl, m.x-12, 70, 24, 22); else pr(m.x-12, 70, 24, 22, SKORA);
   }
   pr(40, 148, W-80, 14, '#d82800'); obrys(40, 148, W-80, 14);   // blat
   pr(40, 162, W-80, 8, '#a80020');
@@ -7781,9 +8257,11 @@ function rysujKlocek(x, y, kol){
 }
 function rysujPorzadki(){
   const p = G.porzadki;
+  if(!tloMG('pokoj_lila', -16)){
   pr(0,0,W,H,'#d3d2ff');
   for(let x=0;x<W;x+=40) pr(x, 20, 3, 190, '#b9b8f0');
   pr(0,210,W,60,'#ac7c00'); pr(0,210,W,4,'#e4c08a');
+  }
 
   const wPudle = p.rzeczy.filter(r => r.typ === 'klocek' && r.gdzie === 'schowane').length;
   pr(PORZ_PUDELKO.x, 168, PORZ_PUDELKO.w, 44, '#883800');           // pudełko na klocki
@@ -7795,19 +8273,20 @@ function rysujPorzadki(){
   pr(PORZ_POLKA.x-6, 150, PORZ_POLKA.w+12, 8, '#883800');           // półka na misie
   obrys(PORZ_POLKA.x-6, 150, PORZ_POLKA.w+12, 8);
   for(let i=0;i<naPolce;i++){
+    if(!rysujSprite('mis', PORZ_POLKA.x + 14 + i*30 - 14, 138 - 14, 28, 28)){
     ctx.save(); ctx.translate(PORZ_POLKA.x + 14 + i*30, 138); ctx.scale(1.6,1.6);
-    rysujIkone('mis', 0, 0, false); ctx.restore();
+    rysujIkone('mis', 0, 0, false); ctx.restore(); }
   }
   for(const r of p.rzeczy){                                          // co jeszcze leży
     if(r.gdzie !== 'podloga') continue;
     const bob = Math.round(Math.sin((G.t + r.x)*0.07)*2);
     if(r.typ === 'klocek') rysujKlocek(r.x, 200 + bob, r.kol);
-    else { ctx.save(); ctx.translate(r.x, 192 + bob); ctx.scale(1.6,1.6); rysujIkone('mis', 0, 0, false); ctx.restore(); }
+    else if(!rysujSprite('mis', r.x - 14, 192 + bob - 14, 28, 28)){ ctx.save(); ctx.translate(r.x, 192 + bob); ctx.scale(1.6,1.6); rysujIkone('mis', 0, 0, false); ctx.restore(); }
   }
   rysujFranka(p.x, 160, p.kier, p.faza, false, false);
   if(p.niesie){                                                      // trzyma nad głową
     if(p.niesie.typ === 'klocek') rysujKlocek(p.x + 11, 146, p.niesie.kol);
-    else { ctx.save(); ctx.translate(p.x + 11, 138); ctx.scale(1.6,1.6); rysujIkone('mis', 0, 0, false); ctx.restore(); }
+    else if(!rysujSprite('mis', p.x + 11 - 14, 138 - 14, 28, 28)){ ctx.save(); ctx.translate(p.x + 11, 138); ctx.scale(1.6,1.6); rysujIkone('mis', 0, 0, false); ctx.restore(); }
   }
   rysujEfekty();
 
@@ -7920,8 +8399,10 @@ function rysujFigure(co, x, y, r, kol){
 }
 function rysujKsztalty(){
   const k = G.ksztalty;
+  if(!tloMG('klasa_ziel', -20)){
   pr(0,0,W,H,'#b3f3cc');
   pr(0,210,W,60,'#00a800'); pr(0,210,W,4,'#58d854');
+  }
   pr(30,44,W-60,150,'#f7d8a5'); obrys(30,44,W-60,150);          // dywan/tablica
   pr(36,50,W-72,138,'#e4c08a');
 
@@ -8019,18 +8500,27 @@ function aktualizujRytm(){
 }
 function rysujRytm(){
   const r = G.rytm;
+  if(!tloMG('sala_roz')){
   pr(0,0,W,H,'#fec4ea');
   pr(0,196,W,74,'#ac7c00'); pr(0,196,W,4,'#e4c08a');
   pr(0,150,W,46,'#f7d8a5');
+  }
 
   // pani i dzieci klaszczą w rytm
   const klask = (r.faza === 'pokaz' && r.blysk >= 0 && r.t % 40 < 14) || (r.faza === 'powtorz' && r.t % 30 < 10);
   for(let i=0;i<3;i++) rysujDziecko(60 + i*60, 146, 1, klask ? 1 : 0, DZIECI[i]);
   rysujFranka(300, 146, -1, klask ? 1 : 0, false, false);
   ctx.save(); ctx.translate(392, 131); ctx.scale(1.3,1.3);
-  rysujDziecko(0, 0, -1, klask ? 1 : 0, PANI);
+  const paniPNG = !!arkusz('pani');
+  /* sprite pani stoi (klatka stojąca) i klaszcze rączkami z kodu – dłonie na przemian rozchylone i złączone;
+     bez pliku zostaje dawne rysowanie */
+  rysujDziecko(0, 0, -1, (klask && !paniPNG) ? 1 : 0, PANI);
   ctx.restore();
-  if(klask){ pr(382, 168, 11, 9, SKORA); pr(424, 168, 11, 9, SKORA); }
+  if(klask && paniPNG){
+    const razem = Math.floor(r.t/4)%2 === 0;
+    if(razem){ obrys(414, 150, 9, 6); pr(414, 150, 9, 6, SKORA); }
+    else { pr(409, 150, 5, 6, SKORA); obrys(409, 150, 5, 6); pr(423, 150, 5, 6, SKORA); obrys(423, 150, 5, 6); }
+  } else if(klask){ pr(382, 168, 11, 9, SKORA); pr(424, 168, 11, 9, SKORA); }
 
   for(let i=0;i<r.sekw.length;i++){                      // kółka z rytmem
     const x = W/2 - (r.sekw.length-1)*26 + i*26*2;
@@ -8105,9 +8595,11 @@ function aktualizujZupe(){
 }
 function rysujZupe(){
   const z = G.zupa;
+  if(!tloMG('stol_blat')){
   pr(0,0,W,H,'#b3f3cc');
   pr(0,186,W,84,'#ac7c00'); pr(0,186,W,4,'#e4c08a');       // stół
   pr(0,150,W,36,'#96e0b8');
+  }
 
   const poziom = 1 - z.lyzki/ZUPA_LYZEK;
   if(z.faza === 'dmuchanie'){
@@ -8200,14 +8692,17 @@ function aktualizujBanki(){
 }
 function rysujBanki(){
   const b = G.banki;
+  if(!tloMG('wanna')){
   pr(0,0,W,H,'#64b0ff');
   for(let x=0;x<W;x+=30) for(let y=20;y<200;y+=30){ pr(x, y, 28, 28, '#8fc8ff'); obrys(x, y, 28, 28); }
+  }
   pr(0,196,W,74,'#fffeff'); obrys(0,196,W,74);               // wanna
   pr(6,202,W-12,62,'#c8eaff');
   for(let i=0;i<24;i++) kolo(12 + i*20, 204 + Math.round(Math.sin((G.t+i*30)*0.05)*3), 9, '#fffeff');
 
   const gl = obraz('glowa_franek');                           // Franek w wannie
-  if(gl) ctx.drawImage(gl, 44, 176, 24, 22); else pr(44, 176, 24, 22, SKORA);
+  if(glowaSprite('glowa_franek', 44, 176, 24, 22)){}
+  else if(gl) ctx.drawImage(gl, 44, 176, 24, 22); else pr(44, 176, 24, 22, SKORA);
   for(const ba of b.banki){                                   // bańki
     ctx.globalAlpha = 0.8;
     kolo(ba.x, ba.y, ba.r, '#8fd8ff');
@@ -8282,6 +8777,7 @@ function aktualizujOwce(){
 }
 function rysujOwce(){
   const o = G.owce;
+  if(!tloMG('noc_laka')){
   pr(0,0,W,H,'#000060');
   kolo(414, 44, 24, '#e4e594');  kolo(404, 38, 20, '#000060');      // księżyc
   for(let i=0;i<30;i++){                                            // gwiazdy
@@ -8289,6 +8785,7 @@ function rysujOwce(){
     if((G.t/20 + i) % 7 > 1) pr(x, y, 2, 2, '#fffeff');
   }
   pr(0,200,W,70,'#00506c'); pr(0,200,W,4,'#007890');                // łąka nocą
+  }
 
   for(const px of [172, 190, 208]){                                 // płot: trzy sztachety
     pr(px, 150, 7, 60, '#883800'); obrys(px, 150, 7, 60);
@@ -8298,17 +8795,23 @@ function rysujOwce(){
 
   const w = o.owca;                                                 // owieczka
   const ox = w.x, oy = 176 + w.y;
+  if(!rysujSprite('owca', ox-26, oy-24, 58, 50)){
   kolo(ox, oy, 18, '#fffeff'); kolo(ox-12, oy-6, 11, '#fffeff'); kolo(ox+12, oy-4, 11, '#fffeff');
   pr(ox+12, oy-14, 16, 14, '#2b2b33'); obrys(ox+12, oy-14, 16, 14);
   pr(ox+26, oy-10, 4, 4, '#2b2b33');
   pr(ox+16, oy-11, 3, 3, '#fffeff');
   pr(ox-10, oy+14, 4, 12, '#2b2b33'); pr(ox+6, oy+14, 4, 12, '#2b2b33');
+  }
   if(w.stan === 'czeka' && Math.floor(G.t/10)%2===0) strzalka(ox, oy-40, G.t);
 
   const gl = obraz('glowa_franek');                                 // Franek w łóżku
+  const lozkoOw = rysujSprite('lozko', 8, 186, 114, 64, false, 'rozciagnij');
+  if(!lozkoOw){
   pr(10, 214, 110, 34, '#7527fe'); obrys(10, 214, 110, 34);
   pr(10, 206, 40, 10, '#fffeff');
-  if(gl) ctx.drawImage(gl, 18, 186, 24, 22); else pr(18, 186, 24, 22, SKORA);
+  }
+  if(glowaSprite('glowa_franek', 18, 186, 24, 22)){}
+  else if(gl) ctx.drawImage(gl, 18, 186, 24, 22); else pr(18, 186, 24, 22, SKORA);
   for(let i=0;i<3;i++){
     const f = (G.t*0.6 + i*30) % 90;
     napis('Z', 48 + f*0.4, 190 - f*0.5, '#fffeff', '#000000', 1 + i*0.5);
@@ -8397,11 +8900,13 @@ function rysujKotka(x, y, macha, kol){
 }
 function rysujIgloo(){
   const i = G.igloo;
+  if(!tloMG('noc_snieg')){
   pr(0,0,W,H,'#000060');
   kolo(60, 50, 20, '#e4e594'); kolo(52, 44, 17, '#000060');
   for(let k=0;k<26;k++){ const x=(k*79+21)%W, y=(k*53+11)%140; pr(x, y, 2, 2, '#fffeff'); }
   pr(0,196,W,74,'#e8f6ff'); pr(0,196,W,4,'#fffeff');                // śnieg
   for(let k=0;k<12;k++) kolo(20 + k*42, 200 + (k%3)*6, 8, '#fffeff');
+  }
 
   // igloo rośnie blok po bloku w kopułę
   const bx = 356, by = 196;
@@ -8521,8 +9026,10 @@ function aktualizujAlfabet(){
 }
 function rysujAlfabet(){
   const a = G.alfabet;
+  if(!tloMG('tablica_niebo', -8)){
   pr(0,0,W,H,'#3cbcfc');
   pr(0,224,W,46,'#00a800'); pr(0,224,W,4,'#58d854');
+  }
   pr(60,44,360,120,'#f7d8a5'); obrys(60,44,360,120);          // tablica z obrazkiem
   pr(66,50,348,108,'#e4c08a');
   ctx.save(); ctx.translate(240, 104); ctx.scale(5,5);
@@ -8661,8 +9168,10 @@ function rysujKarteMemory(x, y, w, h, k, podswietl){
 }
 function rysujMemory(){
   const m = G.memory;
+  if(!tloMG('filc')){
   pr(0,0,W,H,'#007800');
   for(let x=0;x<W;x+=32) for(let y=24;y<H;y+=32) pr(x, y, 16, 16, '#00a800');
+  }
 
   const kol = m.kolumn, wierszy = Math.ceil(m.karty.length / kol);
   const kw = 94, kh = wierszy > 3 ? 46 : 60, odst = 7;
@@ -8749,8 +9258,10 @@ function aktualizujWzor(){
 }
 function rysujWzor(){
   const w = G.wzor;
+  if(!tloMG('klasa_lila')){
   pr(0,0,W,H,'#d3d2ff');
   pr(0,236,W,34,'#7527fe'); pr(0,236,W,3,'#a45cff');
+  }
   pr(24,60,432,84,'#fffeff'); obrys(24,60,432,84);           // taśma ze wzorem
 
   for(let i=0;i<w.ciag.length;i++){
@@ -8846,8 +9357,10 @@ function aktualizujNiepasuje(){
 }
 function rysujNiepasuje(){
   const n = G.niepasuje;
+  if(!tloMG('tablica_niebo')){
   pr(0,0,W,H,'#b3f3cc');
   pr(0,232,W,38,'#00a800'); pr(0,232,W,4,'#58d854');
+  }
 
   for(let i=0;i<4;i++){
     const x = 70 + i*114, wybrane = i === n.kursor;
@@ -8972,9 +9485,11 @@ function rysujKarteDoGry(x, y, w, h, n, czerwona, podswietl){
 }
 function rysujKarty(){
   const k = G.karty;
+  if(!tloMG('filc')){
   pr(0,0,W,H,'#007800');
   for(let x=0;x<W;x+=40) for(let y=24;y<H;y+=40) pr(x+8, y+8, 6, 6, '#00a800');
   pr(0,240,W,30,'#503000');
+  }
 
   rysujKarteDoGry(94, 62, 112, 150, k.a, true,  k.kursor === 0);
   rysujKarteDoGry(274, 62, 112, 150, k.b, false, k.kursor === 1);
@@ -9076,8 +9591,10 @@ function rysujGlosnik(x, y, t){
 }
 function rysujZgadywanie(){
   const z = G.zgadywanie;
+  if(!tloMG('tablica_niebo')){
   pr(0,0,W,H,'#3cbcfc');
   pr(0,232,W,38,'#00a800'); pr(0,232,W,4,'#58d854');
+  }
   pr(40,52,400,76,'#f7d8a5'); obrys(40,52,400,76);           // tablica
   pr(46,58,388,64,'#e4c08a');
   rysujGlosnik(240, 90, z.fala);
@@ -9150,7 +9667,8 @@ function rysujMachajacaRaczke(x, y, t){
 function rysujObrazekSlowa(s, x, y, t){
   if(s.glowa){
     const g = obraz(s.glowa);
-    if(g) ctx.drawImage(g, x-26, y-24, 52, 48); else pr(x-26, y-24, 52, 48, SKORA);
+    if(glowaSprite(s.glowa, x-26, y-24, 52, 48)){}
+    else if(g) ctx.drawImage(g, x-26, y-24, 52, 48); else pr(x-26, y-24, 52, 48, SKORA);
     obrys(x-26, y-24, 52, 48);
     return;
   }
@@ -9231,8 +9749,10 @@ function aktualizujPisanie(){
 function rysujPisanie(){
   const p = G.pisanie;
   const slowo = p.slowo.slowo;
+  if(!tloMG('klasa_roz')){
   pr(0,0,W,H,'#fec4ea');
   pr(0,244,W,26,'#7527fe');
+  }
   pr(24,48,432,120,'#fffeff'); obrys(24,48,432,120);          // kartka
 
   rysujObrazekSlowa(p.slowo, 86, 108, G.t);                  // obrazek do słowa
