@@ -12,7 +12,7 @@
    • nowy worker nie czeka w kolejce (skipWaiting + clients.claim), a strona
      sama się przeładuje, kiedy przejmie ją nowa wersja.                     */
 
-const WERSJA = '2026-11-29-tla-mg2';
+const WERSJA = '2026-11-29-ikony-zwierzaki';
 const CACHE  = 'franek-' + WERSJA;
 
 /* to, co musi być dostępne offline od pierwszego uruchomienia */
@@ -36,6 +36,8 @@ const SZKIELET = [
   ...['franek','pola'].flatMap(k => ['pizama','recznik','ubrany','kurtka','spodnie','koszulka'].map(v => './grafika/postac_' + k + '_' + v + '.png')),
   './grafika/auto_duze.png', './grafika/auto_male.png', './grafika/taxi_male.png', './grafika/autobus.png',
   ...['baba_jaga','lozko','owca','kotek','mis','rower','sztaluga','zjezdzalnia','dystrybutor'].map(k => './grafika/' + k + '.png'),
+  ...['an_owca','an_rybka','an_kotek_szary','an_kotek_rudy','pr_toaleta','pr_papier'].map(k => './grafika/' + k + '.png'),
+  ...['benzyna','bilet','bluza','buty','frytki','kapcie','kapsulka','karma','kolacja','kot','krolik','legginsy','lego','lyzka','majtki','marchewka','mis','miska','mleko','pasta','pizama','platki','przytulas','ryba','rybka','skarpetki','sniadanie','spodnie','zeby'].map(k => './grafika/ik_' + k + '.png'),   // ikony 16x16 z PNG (brakujące czapka/grzebien/... – jeszcze bez pliku)
   ...['autobus','dywan','filc','garderoba','intro','jadalnia','klasa_lila','klasa_roz','klasa_ziel','koniec','laka','lazienka_pusta','noc_laka','noc_snieg','ogrodek','plac','pokoj_lila','sala_roz','salon','stacja','stol_blat','swiatlo','tablica_niebo','wanna','wybor','pas_ulica','pas_ogrody','zeby','tablet','gierka','sznurowki','pas_korytarz','pogoda','stacja_pusta'].map(k => './grafika/mg_' + k + '.png')
 ];
 

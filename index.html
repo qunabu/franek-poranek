@@ -665,11 +665,19 @@ const TLA_KLUCZE = ['sypialnia','kuchnia','lazienka','przedpokoj','sypialniaP','
 const POSTACIE = ['franek','pola','tata','magda','ola','adam','zosia','antek','igor','hania','kuba','pani'];
 const STROJE_ARKUSZY = ['pizama','recznik','ubrany','kurtka','spodnie','koszulka'];   // warianty ubrania Franka i Poli
 const MG_TLA = ['autobus', 'dywan', 'filc', 'garderoba', 'intro', 'jadalnia', 'klasa_lila', 'klasa_roz', 'klasa_ziel', 'koniec', 'laka', 'lazienka_pusta', 'noc_laka', 'noc_snieg', 'ogrodek', 'plac', 'pokoj_lila', 'sala_roz', 'salon', 'stacja', 'stol_blat', 'swiatlo', 'tablica_niebo', 'wanna', 'wybor', 'pas_ulica', 'pas_ogrody', 'zeby', 'tablet', 'gierka', 'sznurowki', 'pas_korytarz', 'pogoda', 'stacja_pusta'];   // tła minigier 480x270 (+ paski mg_pas_*)
+/* ikony 16x16 z PNG (grafika/ik_<nazwa>.png): każda nazwa z tej listy, której plik jest wczytany, zastępuje macierz.
+   Ostatnie siedem plików może jeszcze nie istnieć – brak pliku = rysujemy macierz (i nie ma ich w sw.js). */
+const IKONY_PNG = ['benzyna','bilet','bluza','buty','frytki','kapcie','kapsulka','karma','kolacja','kot','krolik','legginsy','lego','lyzka',
+                   'majtki','marchewka','mis','miska','mleko','pasta','pizama','platki','przytulas','ryba','rybka','skarpetki','sniadanie',
+                   'spodnie','zeby',
+                   'czapka','grzebien','rebusy','szczoteczka','tory','koszulka','kurtka'];
 const GRAFIKA = {}, grafikaOK = {};
 [...TLA_KLUCZE.map(k => 'tlo_'+k), ...POSTACIE.map(k => 'postac_'+k),
  ...['franek','pola'].flatMap(k => STROJE_ARKUSZY.map(v => 'postac_'+k+'_'+v)),
  'auto_duze','auto_male','taxi_male','autobus',
  'baba_jaga','lozko','owca','kotek','mis','rower','sztaluga','zjezdzalnia','dystrybutor',
+ 'an_owca','an_rybka','an_kotek_szary','an_kotek_rudy','pr_toaleta','pr_papier',
+ ...IKONY_PNG.map(k => 'ik_'+k),
  ...MG_TLA.map(k => 'mg_'+k)].forEach(n => {
   const img = new Image();
   img.onload  = () => grafikaOK[n] = true;
@@ -1070,6 +1078,96 @@ function rysujSprite(nazwa, x, y, w, h, lustro, tryb, mrok){
   }
   return true;
 }
+/* ---- skalowane kopie obrazków (PNG 64 px -> kilkanaście px): mniejszą kopię liczymy raz, z wygładzaniem,
+   i rysujemy 1:1 bez wygładzania, więc ikony nie są poszarpane ---- */
+const SKALOWANE = {};
+function skalowany(im, sx, sy, sw, sh, dw, dh, klucz){
+  let c = SKALOWANE[klucz];
+  if(c) return c;
+  c = document.createElement('canvas'); c.width = dw; c.height = dh;
+  const k = c.getContext('2d'); k.imageSmoothingEnabled = true; k.imageSmoothingQuality = 'high';
+  let src = im, ax = sx, ay = sy, aw = sw, ah = sh;
+  while(aw > dw*2 || ah > dh*2){                       // zmniejszaj o połowę, żeby nie gubić pikseli
+    const nw = Math.max(dw, Math.ceil(aw/2)), nh = Math.max(dh, Math.ceil(ah/2));
+    const t = document.createElement('canvas'); t.width = nw; t.height = nh;
+    const tk = t.getContext('2d'); tk.imageSmoothingEnabled = true; tk.imageSmoothingQuality = 'high';
+    tk.drawImage(src, ax, ay, aw, ah, 0, 0, nw, nh);
+    src = t; ax = 0; ay = 0; aw = nw; ah = nh;
+  }
+  k.drawImage(src, ax, ay, aw, ah, 0, 0, dw, dh);
+  return SKALOWANE[klucz] = c;
+}
+function bboxSprite(nazwa){
+  let p = SPRITY[nazwa];
+  if(p === undefined){
+    const im = graf(nazwa); if(!im) return null;
+    try{ const b = ramkaAlfa(im, 0, 0, im.naturalWidth, im.naturalHeight); p = SPRITY[nazwa] = b ? {im, b} : false; }
+    catch(e){ p = SPRITY[nazwa] = false; }
+  }
+  return p || null;
+}
+/* ikona z grafika/ik_<typ>.png wpasowana w ramkę 16x16 (x,y = lewy górny róg) – tę samą, co zajmuje macierz.
+   Zwraca false, gdy pliku brak (wtedy rysuj macierz). Skala bieżącego przekształcenia decyduje o rozmiarze kopii. */
+function rysujIkonePNG(typ, x, y, odbij){
+  const nazwa = 'ik_' + typ;
+  const p = bboxSprite(nazwa); if(!p) return false;
+  const sk = Math.max(0.5, Math.abs(ctx.getTransform().a));
+  const P = Math.max(8, Math.round(16*sk)), mar = Math.max(1, Math.round(sk*0.5));
+  const bw = p.b.x1 - p.b.x0 + 1, bh = p.b.y1 - p.b.y0 + 1;
+  const f = (P-2*mar)/Math.max(bw, bh);
+  const dw = Math.max(1, Math.round(bw*f)), dh = Math.max(1, Math.round(bh*f));
+  const c = skalowany(p.im, p.b.x0, p.b.y0, bw, bh, dw, dh, nazwa+'@'+dw+'x'+dh);
+  const ox = Math.round((P-dw)/2)/sk, oy = Math.round((P-dh)/2)/sk;
+  const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
+  x = Math.round(x); y = Math.round(y);
+  if(odbij){
+    ctx.save(); ctx.translate(x + 16, y); ctx.scale(-1,1);
+    ctx.drawImage(c, ox, oy, dw/sk, dh/sk); ctx.restore();
+  } else ctx.drawImage(c, x + ox, y + oy, dw/sk, dh/sk);
+  ctx.imageSmoothingEnabled = sm;
+  return true;
+}
+/* klatka N poziomej planszy animacji (kw x kw): rysowana w ramce (x,y,w,h) jak rysujSprite – wymiar liczony
+   z sumy wszystkich klatek (nic nie skacze), stopy na dole ramki. Zwraca false, gdy pliku brak. */
+const PLANSZE = {};
+function rysujKlatke(nazwa, klatka, kw, x, y, w, h, lustro){
+  let p = PLANSZE[nazwa];
+  if(p === undefined){
+    const im = graf(nazwa); if(!im) return false;
+    try{
+      const n = Math.floor(im.naturalWidth / kw);
+      let u = null;
+      for(let i=0;i<n;i++){
+        const b = ramkaAlfa(im, i*kw, 0, kw, im.naturalHeight); if(!b) continue;
+        u = u ? {x0:Math.min(u.x0,b.x0), x1:Math.max(u.x1,b.x1), y0:Math.min(u.y0,b.y0), y1:Math.max(u.y1,b.y1)} : b;
+      }
+      p = PLANSZE[nazwa] = u ? {im, n, u} : false;
+    }catch(e){ p = PLANSZE[nazwa] = false; }
+  }
+  if(!p) return false;
+  klatka = Math.max(0, Math.min(p.n-1, klatka|0));
+  const bw = p.u.x1 - p.u.x0 + 1, bh = p.u.y1 - p.u.y0 + 1;
+  const sk = Math.min(w/bw, h/bh);
+  const dw = Math.max(1, Math.round(kw*sk)), dh = Math.max(1, Math.round(p.im.naturalHeight*sk));
+  const c = skalowany(p.im, klatka*kw, 0, kw, p.im.naturalHeight, dw, dh, nazwa+'#'+klatka+'@'+dw+'x'+dh);
+  const dx = Math.round(x + w/2 - (p.u.x0 + bw/2)*sk), dy = Math.round(y + h - (p.u.y1 + 1)*sk);
+  const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
+  if(lustro){ const cx2 = Math.round(x + w/2); ctx.save(); ctx.translate(cx2*2, 0); ctx.scale(-1,1); ctx.drawImage(c, dx, dy); ctx.restore(); }
+  else ctx.drawImage(c, dx, dy);
+  ctx.imageSmoothingEnabled = sm;
+  return true;
+}
+/* sprite z PNG wpasowany w ramkę jak rysujSprite, ale z gładkim zmniejszeniem (rekwizyty 64-128 px) */
+function rysujSpriteGladki(nazwa, x, y, w, h){
+  const p = bboxSprite(nazwa); if(!p) return false;
+  const bw = p.b.x1 - p.b.x0 + 1, bh = p.b.y1 - p.b.y0 + 1;
+  const sk = Math.min(w/bw, h/bh), dw = Math.round(bw*sk), dh = Math.round(bh*sk);
+  const c = skalowany(p.im, p.b.x0, p.b.y0, bw, bh, dw, dh, nazwa+'@'+dw+'x'+dh);
+  const sm = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(c, Math.round(x + (w-dw)/2), Math.round(y + h - dh));
+  ctx.imageSmoothingEnabled = sm;
+  return true;
+}
 /* tło z pliku: 1:1 od x = -kamera; gdy poziom szerszy od obrazka, resztę
    zasłania stare tło rysowane pikselami */
 function rysujTlo(klucz, cam, t){
@@ -1364,6 +1462,8 @@ const NAZWY = {
   ryba:'rybkę w panierce', frytki:'frytki', kolacja:'talerz', pizama:'piżamkę'
 };
 function rysujIkone(typ, x, y, odbij){
+  if(typ === 'rybka' && rysujKlatke('an_rybka', Math.floor(G.t/6) % 8, 40, x-8, y-8, 16, 16, odbij)) return;   // rybka pływa
+  if(rysujIkonePNG(typ, x-8, y-8, odbij)) return;
   const w = IKONY[typ] || IKONY.miska;
   rysujSpr('ik_'+typ, w, x-8, y-8, odbij);
 }
@@ -3888,7 +3988,7 @@ function rysujZwierzaki(o){
     const bob = Math.round(Math.sin((G.t + i*18)*0.12)*3);
     ctx.save();
     ctx.translate(W/2-92 + i*64, 96 + bob); ctx.scale(3,3);
-    ctx.drawImage(spr('ik_'+zwierzaki[i], IKONY[zwierzaki[i]]), 0, 0);
+    if(!rysujIkonePNG(zwierzaki[i], 0, 0, false)) ctx.drawImage(spr('ik_'+zwierzaki[i], IKONY[zwierzaki[i]]), 0, 0);
     ctx.restore();
   }
   for(let i=0;i<6;i++){
@@ -3979,7 +4079,7 @@ function rysujHUD(p){
     ile[t] = (ile[t] || 0) + 1;
     const mam = G.ekwipunek.filter(e => e === t).length >= ile[t];
     ctx.globalAlpha = mam ? 1 : 0.25;
-    ctx.drawImage(spr('ik_'+lista[i].typ, IKONY[lista[i].typ]), x-8, y-8);
+    if(!rysujIkonePNG(lista[i].typ, x-8, y-8, false)) ctx.drawImage(spr('ik_'+lista[i].typ, IKONY[lista[i].typ]), x-8, y-8);
     ctx.globalAlpha = 1;
   }
 }
@@ -4302,6 +4402,8 @@ function rysujWstawanie(){
 let SIKU_SEK = 13;                       // ile sekund leci siku
 const SIKU_OD = 258;                       // skąd startuje strumień
 const MUSZLA = {x:294, w:86, rim:166, wodaOd:318, wodaDo:356};
+/* wysokość lustra wody: z grafiką muszli (pr_toaleta) otwór jest płytszy niż w rysunku pikselami */
+function muszlaWodaY(){ return MUSZLA.rim + (graf('pr_toaleta') ? 8 : 18); }
 const SIKU_SPOSOBY = [
   {id:'stojac',  nazwa:'NA STOJĄCO',  opis:'TRZEBA CELOWAĆ',      glos:'siku_jak'},
   {id:'siedzac', nazwa:'NA SIEDZĄCO', opis:'NIC SIĘ NIE OBSIKA',  glos:'siku_siedzac'}
@@ -4472,7 +4574,7 @@ function aktualizujSiku(){
     s.trafione++;
     if(G.t % 4 === 0)
       G.czastki.push({x:MUSZLA.wodaOd + 4 + Math.random()*(MUSZLA.wodaDo-MUSZLA.wodaOd-8),
-                      y:MUSZLA.rim+18, vx:(Math.random()-0.5)*1.0, vy:-0.7-Math.random(),
+                      y:muszlaWodaY(), vx:(Math.random()-0.5)*1.0, vy:-0.7-Math.random(),
                       zyc:18, kol:'#3cbcfc', r:1+Math.random()*2});
     if(G.t % 9 === 0) ton(300 + Math.random()*200, 0.05, 'triangle', 0.015);
   } else {
@@ -4511,6 +4613,13 @@ function aktualizujSiku(){
 
 function rysujMuszle(s, bezBrudu){
   const m = MUSZLA;
+  /* grafika: muszla pr_toaleta (otwór czaszy nad prostokątem celu, spłuczka z prawej); woda to cienki pas w otworze */
+  const png = rysujSpriteGladki('pr_toaleta', 292, 89, 141, 157);
+  if(png){
+    const fala = Math.round(Math.sin(G.t*0.12));
+    pr(m.wodaOd, m.rim+5+fala, m.wodaDo-m.wodaOd, 6, '#3cbcfc');
+    pr(m.wodaOd, m.rim+5+fala, m.wodaDo-m.wodaOd, 2, '#c0dfff');
+  } else {
   // spłuczka na ścianie
   pr(m.x+46, 96, 58, 56, '#000000');
   pr(m.x+48, 98, 54, 52, '#fffeff');
@@ -4544,6 +4653,7 @@ function rysujMuszle(s, bezBrudu){
     pr(od+1, m.rim-2, doo-od-2, 11, '#fffeff');
     pr(od+1, m.rim-1, doo-od-2, 3, '#e4e4ee');
   }
+  }
   if(bezBrudu) return;                       // przy sprzątaniu brud rysują plamy
   if(s.deska > 0){
     for(let i=0;i<16;i++){
@@ -4564,6 +4674,7 @@ function rysujMuszle(s, bezBrudu){
 }
 function rysujPapierNaScianie(){
   const m = MUSZLA;
+  if(rysujSpriteGladki('pr_papier', m.x+144, 140, 36, 36)) return;
   pr(m.x+128, 146, 4, 20, '#bcbcbc');
   kolo(m.x+142, 152, 13, '#000000');
   kolo(m.x+142, 152, 12, '#fffeff');
@@ -4603,7 +4714,7 @@ function rysujStrumien(s){
   const lx = ox + zasiegSiku(s);
   // do wody strumień wpada głębiej, na deskę i podłogę zatrzymuje się wyżej
   const st0 = strefaSiku(lx);
-  const ly = st0 === 'woda' ? MUSZLA.rim + 18 : (st0 === 'podloga' ? 244 : MUSZLA.rim - 2);
+  const ly = st0 === 'woda' ? muszlaWodaY() : (st0 === 'podloga' ? 244 : MUSZLA.rim - 2);
   const luk = 22 + (lx-ox)*0.10;
   const n = 20;
   for(let i=0;i<=n;i++){
@@ -4635,6 +4746,7 @@ function rysujLazienke(){
 }
 /* mała muszla na obrazku wyboru – 30x36 */
 function mikroMuszla(x, y){
+  if(rysujSpriteGladki('pr_toaleta', x, y, 30, 36)) return;
   pr(x+6, y, 18, 10, '#fffeff'); obrys(x+6, y, 18, 10);      // spłuczka
   pr(x, y+10, 30, 6, '#fffeff'); obrys(x, y+10, 30, 6);      // deska
   pr(x+9, y+12, 12, 3, '#3cbcfc');                            // woda
@@ -4795,7 +4907,7 @@ function rysujSiku(){
             W/2, 94, czysto ? '#58d854' : '#fe8170', '#000000', 1.3);
       for(let i=0;i<8;i++){                                 // wirująca woda w muszli
         const a = G.t*0.22 + i*0.8;
-        pr(337 + Math.cos(a)*16, MUSZLA.rim+18 + Math.sin(a)*5, 3, 3, '#c0dfff');
+        pr(337 + Math.cos(a)*16, muszlaWodaY() + Math.sin(a)*5, 3, 3, '#c0dfff');
       }
     }
   } else if(sposobSiku(s) === 'siedzac'){
@@ -5531,6 +5643,7 @@ function rysujJazde(){
   pr(W/2-90,26,180,12,'#000000'); pr(W/2-88,28,176,8,'#4f4f4f');
   pr(W/2-88,28,Math.round(176*post),8,'#58d854');
   const ikonaCelu = j.cel === 'stacja' ? 'benzyna' : (j.cel === 'przystanek' ? 'bilet' : 'czapka');
+  if(!rysujIkonePNG(ikonaCelu, Math.round(W/2-96+176*post), 24, false))
   ctx.drawImage(spr('ik_'+ikonaCelu, IKONY[ikonaCelu]),
                 Math.round(W/2-96+176*post), 24, 16, 16);
   napis(j.rower ? '^ v  ŚCIEŻKA    <  >  PEDAŁUJ    SPACJA  SKOK'
@@ -7090,6 +7203,8 @@ function rysujSen(){
   for(let i=0;i<KOTKI_SNU.length;i++){
     const k = KOTKI_SNU[i];
     const skok = Math.round(Math.abs(Math.sin((G.t + i*30)*0.06))*5);
+    const klKot = skok >= 3 ? 8 : 9;                           // skacze z radości / siedzi
+    if(rysujKlatke(i === 1 ? 'an_kotek_rudy' : 'an_kotek_szary', klKot, 44, k.x - 4, k.y - skok - 12, 40, 44)) continue;
     if(rysujSprite('kotek', k.x - 4, k.y - skok - 12, 40, 44)) continue;
     ctx.save(); ctx.translate(k.x, k.y - skok); ctx.scale(2,2);
     rysujSpr('kotek', KOTEK, 0, 0, i === 1);
@@ -8934,7 +9049,8 @@ function rysujOwce(){
 
   const w = o.owca;                                                 // owieczka
   const ox = w.x, oy = 176 + w.y;
-  if(!rysujSprite('owca', ox-26, oy-24, 58, 50)){
+  const klOw = w.stan === 'skacze' ? 8 : (w.stan === 'czeka' ? 9 : Math.floor(G.t/6) % 8);   // chód 0-7, skok 8, stoi 9
+  if(!rysujKlatke('an_owca', klOw, 64, ox-26, oy-24, 58, 50) && !rysujSprite('owca', ox-26, oy-24, 58, 50)){
   kolo(ox, oy, 18, '#fffeff'); kolo(ox-12, oy-6, 11, '#fffeff'); kolo(ox+12, oy-4, 11, '#fffeff');
   pr(ox+12, oy-14, 16, 14, '#2b2b33'); obrys(ox+12, oy-14, 16, 14);
   pr(ox+26, oy-10, 4, 4, '#2b2b33');
@@ -9026,7 +9142,8 @@ function aktualizujIgloo(){
   }
   aktualizujEfekty(); czyscNowe();
 }
-function rysujKotka(x, y, macha, kol){
+function rysujKotka(x, y, macha, kol, plansza){
+  if(plansza && rysujKlatke(plansza, macha ? 1 + Math.floor(G.t/6) % 5 : 9, 44, x-22, y-34, 44, 44)) return;   // macha łapką: klatki 1-5, siedzi: 9
   pr(x-14, y-16, 28, 26, kol); obrys(x-14, y-16, 28, 26);
   pr(x-14, y-30, 8, 10, kol); pr(x+6, y-30, 8, 10, kol);           // uszy
   pr(x-10, y-12, 4, 5, '#000000'); pr(x+6, y-12, 4, 5, '#000000');
@@ -9058,8 +9175,8 @@ function rysujIgloo(){
     pr(bx-16, by-20, 32, 20, '#1e6ec8'); obrys(bx-16, by-20, 32, 20);   // wejście
     kolo(bx, by-20, 16, '#1e6ec8');
   }
-  rysujKotka(184 + i.kotek*34, 190, i.gotowy, i.kotek ? '#ac7c00' : '#4f4f4f');
-  rysujKotka(262, 190, false, '#883800');
+  rysujKotka(184 + i.kotek*34, 190, i.gotowy, i.kotek ? '#ac7c00' : '#4f4f4f', i.kotek ? 'an_kotek_rudy' : 'an_kotek_szary');
+  rysujKotka(262, 190, false, '#883800', i.kotek ? 'an_kotek_szary' : 'an_kotek_rudy');
   rysujFranka(60, 146, 1, 0, false, false);                          // Franek ze śnieżką
   if(!i.rzut) kolo(90, 150, 7, '#fffeff');
   else {
