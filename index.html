@@ -776,15 +776,99 @@ function skalujKlatke(c, k, i, fh, b, wys){
   k.drawImage(tmp, 0, 0, fh, fh, Math.round(i*fh + cx - sk*cx), Math.round(b.y1 + 1 - sk*(b.y1 + 1)), dw, dh);
   k.restore();
 }
+/* kierunek, w którym patrzą klatki w arkuszach (generator nie był konsekwentny):
+   'wszystkie' = cały arkusz patrzy w lewo i jest odbijany przy wczytaniu, tablica = tylko te klatki.
+   Arkusze nieumieszczone tu patrzą w prawo. */
+const ARKUSZE_LUSTRO = {
+  franek:'wszystkie', franek_koszulka:'wszystkie', franek_kurtka:'wszystkie', franek_recznik:'wszystkie',
+  franek_spodnie:'wszystkie', franek_ubrany:'wszystkie',
+  ola:'wszystkie', pani:'wszystkie',
+  pola_kurtka:'wszystkie', pola_pizama:'wszystkie',
+  pola_koszulka:[9,10]
+};
+const GLOWY_ZE_ZDJEC = ['franek','pola','tata','magda','ola','adam'];
+function lustrujKlatki(im, k, fh, n, jakie){
+  const idx = jakie === 'wszystkie' ? Array.from({length:n}, (_, i) => i) : jakie;
+  for(const i of idx){
+    if(i >= n) continue;
+    let c = fh/2;
+    if(jakie !== 'wszystkie'){ const b = ramkaAlfa(im, i*fh, 0, fh, fh); if(!b) continue; c = (b.x0 + b.x1 + 1)/2; }
+    const tmp = document.createElement('canvas'); tmp.width = fh; tmp.height = fh;
+    tmp.getContext('2d').drawImage(im, i*fh, 0, fh, fh, 0, 0, fh, fh);
+    k.clearRect(i*fh, 0, fh, fh);
+    k.save(); k.beginPath(); k.rect(i*fh, 0, fh, fh); k.clip();
+    k.imageSmoothingEnabled = false;
+    k.translate(Math.round(i*fh + 2*c), 0); k.scale(-1, 1); k.drawImage(tmp, 0, 0);
+    k.restore();
+  }
+}
+/* Głowa ze zdjęcia zamiast wygenerowanej: w każdej klatce znajdujemy głowę (od czubka do
+   najwęższego wiersza szyi), zapamiętujemy jej pudełko i wycinamy ją z klatki. */
+const GLOWA_STALA = {ola:0.37, magda:0.33};   // długie włosy zasłaniają szyję – wysokość głowy z ręki (ułamek wysokości postaci)
+function wytnijGlowy(im, k, fh, n, bb, dor, stala){
+  const W = n*fh, dane = k.getImageData(0, 0, W, fh), d = dane.data, wyn = [];
+  const ile = (y, ox) => { let c = 0; for(let x=0;x<fh;x++) if(d[(y*W + ox + x)*4 + 3] > 40) c++; return c; };
+  const b9 = bb[9]; if(!b9) return null;
+  const bh9 = b9.y1 - b9.y0 + 1;
+  let ref = Math.round(bh9*(dor ? 0.35 : 0.46)), naj = 1e9;
+  for(let r=Math.round(bh9*(dor ? 0.20 : 0.34)); r<=Math.round(bh9*(dor ? 0.50 : 0.52)); r++){
+    const c = ile(b9.y0 + r, 9*fh); if(c < naj){ naj = c; ref = r; }
+  }
+  if(stala) ref = Math.round(bh9*stala);
+  for(let i=0;i<n;i++){
+    const b = bb[i]; if(!b){ wyn.push(null); continue; }
+    const ox = i*fh; let cut = ref;
+    if(i === 8 && !stala){
+      naj = 1e9;
+      for(let r=Math.max(4, Math.round(ref*0.8)); r<=Math.round(ref*1.2) && b.y0 + r <= b.y1; r++){
+        const c = ile(b.y0 + r, ox); if(c < naj){ naj = c; cut = r; }
+      }
+    }
+    const ycut = b.y0 + cut, vis = new Uint8Array(fh*fh), st = [], reg = [];
+    for(let x=0;x<fh;x++) if(d[((ycut-1)*W + ox + x)*4 + 3] > 40){ vis[(ycut-1)*fh + x] = 1; st.push([x, ycut-1]); }
+    while(st.length){
+      const [x, y] = st.pop(); reg.push([x, y]);
+      for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){
+        const nx = x+dx, ny = y+dy;
+        if(nx<0 || nx>=fh || ny<b.y0 || ny>=ycut || vis[ny*fh + nx] || d[(ny*W + ox + nx)*4 + 3] <= 40) continue;
+        vis[ny*fh + nx] = 1; st.push([nx, ny]);
+      }
+    }
+    if(reg.length < 12){ wyn.push(null); continue; }
+    const xs = reg.map(p => p[0]).sort((a, c) => a - c);
+    let mn = 1e9, mx = -1, top = ycut;
+    for(const [x, y] of reg){ if(x < mn) mn = x; if(x > mx) mx = x; if(y < top) top = y; }
+    const cx = (xs[Math.floor(xs.length*0.1)] + xs[Math.floor(xs.length*0.9)] + 1)/2;
+    for(let y=b.y0;y<ycut;y++) for(let x=mn;x<=mx;x++) d[(y*W + ox + x)*4 + 3] = 0;
+    wyn.push({cx, top, cut: ycut, hh: ycut - top});
+  }
+  if(wyn.some(v => !v)) return null;
+  k.putImageData(dane, 0, 0);
+  return wyn;
+}
+const ZDJECIA_RAMKI = {};
+function zdjecieGlowy(nazwa){
+  const im = obraz(nazwa); if(!im) return null;
+  let r = ZDJECIA_RAMKI[nazwa];
+  if(r === undefined){
+    try{ const b = ramkaAlfa(im, 0, 0, im.naturalWidth, im.naturalHeight); r = ZDJECIA_RAMKI[nazwa] = b ? {im, b} : false; }
+    catch(e){ r = ZDJECIA_RAMKI[nazwa] = false; }
+  }
+  return r || null;
+}
+let OSTATNIA_GLOWA = null;
 function arkusz(kto){
   if(ARKUSZE[kto] !== undefined && ARKUSZE[kto] !== null) return ARKUSZE[kto];
   const im0 = graf('postac_' + kto);
   if(!im0 || ARKUSZE[kto] === false) return null;
+  const bazaG = kto.split('_')[0], nazwaG = 'glowa_' + bazaG;
+  if(GLOWY_ZE_ZDJEC.indexOf(bazaG) >= 0 && obrazkiOK[nazwaG] === undefined) return null;   // czekamy na zdjęcie głowy
   try{
     const fh = im0.naturalHeight, n = Math.max(1, Math.floor(im0.naturalWidth / fh));
     // przetworzony arkusz: bez wypieczonego cienia, klatki o jednakowej wysokości postaci
     const im = document.createElement('canvas'); im.width = n*fh; im.height = fh;
     const k = im.getContext('2d', {willReadFrequently:true}); k.drawImage(im0, 0, 0);
+    if(n >= 11 && ARKUSZE_LUSTRO[kto]) lustrujKlatki(im, k, fh, n, ARKUSZE_LUSTRO[kto]);
     if(n >= 11){
       const dane = k.getImageData(0, 0, n*fh, fh);
       for(let i=0;i<n;i++) czyscCien(dane.data, n*fh, fh, i*fh, /kurtka/.test(kto));
@@ -802,7 +886,12 @@ function arkusz(kto){
     // wspólna linia stóp (bez klatki siedzącej) i wysokość postaci stojącej
     let stopy = -1; for(let i=0;i<Math.min(n,10);i++) if(bb[i]) stopy = Math.max(stopy, bb[i].y1);
     const ref = bb[n >= 11 ? 9 : 0] || all;
-    return ARKUSZE[kto] = {im, fh, n, bb, all, stopy: stopy >= 0 ? stopy : all.y1, wys: ref.y1 - ref.y0 + 1};
+    const wynik = {im, fh, n, bb, all, stopy: stopy >= 0 ? stopy : all.y1, wys: ref.y1 - ref.y0 + 1, gl: null, foto: null};
+    if(n >= 11 && obrazkiOK[nazwaG] && zdjecieGlowy(nazwaG)){
+      const gl = wytnijGlowy(im, k, fh, n, bb, DOROSLI_ARK.indexOf(bazaG) >= 0, GLOWA_STALA[bazaG]);
+      if(gl && gl.filter(Boolean).length === n){ wynik.gl = gl; wynik.foto = nazwaG; }
+    }
+    return ARKUSZE[kto] = wynik;
   } catch(e){ ARKUSZE[kto] = false; return null; }
 }
 /* brud na postaci z arkusza: te same plamy co w rysowaniu pikselami, ale tylko
@@ -859,6 +948,17 @@ function rysujPostac(kto, cx, stopy, kier, faza, wPowietrzu, wysProc, poza, brud
   const dx = Math.round(cx - sk*(b.x0 + b.x1 + 1)/2), dy = Math.round(stopy - sk*(b.y1 + 1));
   ctx.drawImage(s.im, i*s.fh, 0, s.fh, s.fh, dx, dy, Math.round(s.fh*sk), Math.round(s.fh*sk));
   if(brud > 0) plamyBrudu(s, i, brud, dx, dy, sk);
+  OSTATNIA_GLOWA = null;
+  const g = s.gl && s.gl[i], zd = s.foto && zdjecieGlowy(s.foto);
+  if(g && zd){
+    const bw = zd.b.x1 - zd.b.x0 + 1, bh = zd.b.y1 - zd.b.y0 + 1;
+    const wh = g.hh*1.12, f = wh / bh;
+    const dw = Math.max(1, Math.round(bw*f*sk)), dh = Math.max(1, Math.round(wh*sk));
+    const gx = Math.round(dx + sk*g.cx - dw/2), gyy = Math.round(dy + sk*(g.cut + 2.5) - dh);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(zd.im, zd.b.x0, zd.b.y0, bw, bh, gx, gyy, dw, dh);
+    OSTATNIA_GLOWA = {kto, top: gyy + 2, off: Math.round(gx + dw/2 - cx)};
+  }
   ctx.restore();
   return true;
 }
@@ -894,6 +994,21 @@ function glowaArkusza(kto){
   } catch(e){ GLOWY_ARK[kto] = false; return null; }
 }
 function glowaSprite(glowa, x, y, w, h, o){
+  const nz = String(glowa).indexOf('glowa_') === 0 ? String(glowa) : 'glowa_' + glowa;
+  const zd = GLOWY_ZE_ZDJEC.indexOf(nz.replace('glowa_','')) >= 0 ? zdjecieGlowy(nz) : null;
+  if(zd){
+    const bw = zd.b.x1 - zd.b.x0 + 1, bh = zd.b.y1 - zd.b.y0 + 1;
+    let sk = h / bh; if(bw*sk > w*1.25) sk = w*1.25 / bw;
+    const dw = Math.round(bw*sk), dh = Math.round(bh*sk);
+    ctx.save();
+    ctx.translate(x + w/2, y + h/2);
+    if(o && o.rot) ctx.rotate(o.rot);
+    if(o && o.flip) ctx.scale(-1, 1);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(zd.im, zd.b.x0, zd.b.y0, bw, bh, -Math.round(dw/2), Math.round(h/2) - dh, dw, dh);
+    ctx.restore();
+    return true;
+  }
   const g = glowaArkusza(String(glowa).replace('glowa_',''));
   if(!g) return false;
   const bw = g.bb.x1 - g.bb.x0 + 1, bh = g.bb.y1 - g.bb.y0 + 1;
@@ -1272,13 +1387,14 @@ function czapkaNaSprite(x, y, kier, u, kto){
   const sa = arkusz(kto); if(!sa) return;
   let sk = 1; if(Math.abs(sa.wys / 50 - 1) > 0.25) sk = 50 / sa.wys;
   const b9 = sa.bb[sa.n >= 11 ? 9 : 0] || sa.all;
-  const top = Math.round(y + 50 - sk*(sa.stopy + 1) + sk*b9.y0);
+  let top = Math.round(y + 50 - sk*(sa.stopy + 1) + sk*b9.y0), hx = x;
+  if(OSTATNIA_GLOWA && OSTATNIA_GLOWA.kto === kto){ top = OSTATNIA_GLOWA.top; hx = x + OSTATNIA_GLOWA.off; }
   ctx.save();
   if(kier < 0){ ctx.translate(2*x + 22, 0); ctx.scale(-1, 1); }
-  pr(x+3, top-2, 17, 5, u.czapka);
-  pr(x+13, top-2, 7, 5, u.czapkaDodatek);
-  pr(x+9, top+3, 15, 3, u.czapka);
-  pr(x+5, top, 4, 3, '#fffeff');
+  pr(hx+3, top-2, 17, 5, u.czapka);
+  pr(hx+13, top-2, 7, 5, u.czapkaDodatek);
+  pr(hx+9, top+3, 15, 3, u.czapka);
+  pr(hx+5, top, 4, 3, '#fffeff');
   ctx.restore();
 }
 function rysujFranka(px, py, kier, faza, wPowietrzu, opada){
@@ -1298,7 +1414,7 @@ function rysujFranka(px, py, kier, faza, wPowietrzu, opada){
   if(wariant){
     const nazwa = kto + '_' + wariant;
     if(rysujPostac(arkusz(nazwa) ? nazwa : kto, x+11, y+50, kier, faza, wPowietrzu, 50, null, G.brud)){
-      if(st.czapka && !st.kurtka) czapkaNaSprite(x, y, kier, u, arkusz(nazwa) ? nazwa : kto);   // czapka widoczna na głowie sprite'a
+      if(st.czapka) czapkaNaSprite(x, y, kier, u, arkusz(nazwa) ? nazwa : kto);   // czapka widoczna na głowie sprite'a
       return;
     }
   }
