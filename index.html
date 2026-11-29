@@ -664,7 +664,7 @@ const TLA_KLUCZE = ['sypialnia','kuchnia','lazienka','przedpokoj','sypialniaP','
                     'szatnia','sala','ulica','ogrod','podworko'];
 const POSTACIE = ['franek','pola','tata','magda','ola','adam','zosia','antek','igor','hania','kuba','pani'];
 const STROJE_ARKUSZY = ['pizama','recznik','ubrany','kurtka','spodnie','koszulka'];   // warianty ubrania Franka i Poli
-const MG_TLA = ['autobus', 'dywan', 'filc', 'garderoba', 'intro', 'jadalnia', 'klasa_lila', 'klasa_roz', 'klasa_ziel', 'koniec', 'laka', 'lazienka_pusta', 'noc_laka', 'noc_snieg', 'ogrodek', 'plac', 'pokoj_lila', 'sala_roz', 'salon', 'stacja', 'stol_blat', 'swiatlo', 'tablica_niebo', 'wanna', 'wybor', 'pas_ulica', 'pas_ogrody'];   // tła minigier 480x270 (+ paski mg_pas_*)
+const MG_TLA = ['autobus', 'dywan', 'filc', 'garderoba', 'intro', 'jadalnia', 'klasa_lila', 'klasa_roz', 'klasa_ziel', 'koniec', 'laka', 'lazienka_pusta', 'noc_laka', 'noc_snieg', 'ogrodek', 'plac', 'pokoj_lila', 'sala_roz', 'salon', 'stacja', 'stol_blat', 'swiatlo', 'tablica_niebo', 'wanna', 'wybor', 'pas_ulica', 'pas_ogrody', 'zeby', 'tablet', 'gierka', 'sznurowki', 'pas_korytarz', 'pogoda', 'stacja_pusta'];   // tła minigier 480x270 (+ paski mg_pas_*)
 const GRAFIKA = {}, grafikaOK = {};
 [...TLA_KLUCZE.map(k => 'tlo_'+k), ...POSTACIE.map(k => 'postac_'+k),
  ...['franek','pola'].flatMap(k => STROJE_ARKUSZY.map(v => 'postac_'+k+'_'+v)),
@@ -5051,9 +5051,11 @@ function rysujMycie(){
   const strefa = STREFY[m.strefa];
 
   // łazienkowe kafle w tle
+  if(!tloMG('zeby')){
   pr(0,0,W,H,'#c0dfff');
   for(let j=0;j<14;j++) for(let i=0;i<24;i++){
     pr(i*20,j*20,19,19,'#d3d2ff'); pr(i*20,j*20,19,1,'#fffeff'); pr(i*20,j*20+18,19,1,'#9290ff');
+  }
   }
 
   // twarz wokół ust – policzki, żeby usta nie wisiały w powietrzu
@@ -5727,6 +5729,8 @@ function rysujWyscigDoOkna(){
   const kr = Math.round(kam);
 
   // ściana korytarza w kaflach
+  const pasPNG = pasMG('pas_korytarz', H, kr);
+  if(!pasPNG){
   pr(0,0,W,H,'#c0dfff');
   for(let j=0;j<11;j++) for(let i=-1;i<24;i++){
     const x = i*22 - (kr%22), y = j*20;
@@ -5735,6 +5739,7 @@ function rysujWyscigDoOkna(){
   // lampy pod sufitem
   for(let i=-1;i<6;i++){ const x = i*130 - (kr%130) + 30;
     pr(x+20,20,4,6,'#4f4f4f'); pr(x,26,44,7,'#f8d878'); pr(x,31,44,2,'#ac7c00'); }
+  }
 
   // wielkie okno na podwórko
   pr(6,44,W-12,150,'#000000');
@@ -5784,8 +5789,10 @@ function rysujWyscigDoOkna(){
   pr(0,190,W,10,'#ac7c00'); pr(0,190,W,2,'#f7d8a5'); pr(0,198,W,2,'#503000');
 
   // podłoga korytarza
+  if(!pasPNG){
   blok(0,205,W,H-205,'#e4e594','#ac7c00','#883800');
   for(let i=-(kr%44); i<W; i+=44) pr(i,205,2,H-205,'#883800');
+  }
 
   // szyba mety – to okno, przy którym trzeba stanąć i pomachać
   const mx = Math.round(META_OKNA - kam) + 44;
@@ -6297,17 +6304,22 @@ function rysujTankowanie(){
   const k = G.tank;
   if(k.autobus){ scenaAutobusu(k); rysujEfekty(); }
   else {
+  const stacjaPNG = tloMG('stacja_pusta');
+  if(!stacjaPNG){
   pr(0,0,W,H,'#5c94fc');
   slonce(60, 24, 26);
   for(const [x,y] of [[150,32],[300,20],[420,44]]) rysujSpr('ch', CHMURA, x, y, false);
+  }
   // zadaszenie stacji
   pr(120, 44, 340, 16, '#d82800'); obrys(120, 44, 340, 16);
   pr(120, 60, 340, 6, '#fffeff');
   pr(140, 66, 10, 100, '#bcbcbc'); pr(430, 66, 10, 100, '#bcbcbc');
   napis('STACJA', 290, 54, '#fffeff', '#000000', 1.6);
   // ziemia
+  if(!stacjaPNG){
   pr(0,164,W,H-164,'#adadad'); pr(0,164,W,3,'#bcbcbc');
   for(let i=0;i<W;i+=40) pr(i, 210, 24, 2, '#bcbcbc');
+  }
   // auto taty
   rysujSamochod(150, 130, false, G.t);
   // dystrybutor
@@ -7528,8 +7540,10 @@ function aktualizujGierke(){
 }
 function rysujGierke(){
   const gi = G.gierka, e = GIERKA_EKRAN;
+  if(!tloMG('tablet')){
   pr(0,0,W,H,'#64b0ff');                                   // pokój
   pr(0,228,W,H-228,'#ac7c00'); pr(0,228,W,3,'#e4e594');
+  }
 
   pr(54,34,372,200,'#4f4f4f'); obrys(54,34,372,200);       // tablet
   pr(58,38,364,192,'#2c2c2c');
@@ -7538,9 +7552,13 @@ function rysujGierke(){
   ctx.save();
   ctx.beginPath(); ctx.rect(e.x, e.y, e.w, e.h); ctx.clip();
   ctx.translate(e.x, e.y); ctx.scale(e.w/GIERKA_SZER, e.h/GIERKA_WYS);
+  const gierkaPNG = graf('mg_gierka');
+  if(gierkaPNG) ctx.drawImage(gierkaPNG, 0, 0, GIERKA_SZER, GIERKA_WYS);
+  else {
   pr(0,0,GIERKA_SZER,GIERKA_WYS,'#5c94fc');                // malutki świat
   pr(0,GIERKA_PODLOGA,GIERKA_SZER,GIERKA_WYS-GIERKA_PODLOGA,'#ac7c00');
   pr(0,GIERKA_PODLOGA,GIERKA_SZER,5,'#e4e594');
+  }
   for(const pl of GIERKA_PLATFORMY){ pr(pl.x,pl.y,pl.w,pl.h,'#d82800'); obrys(pl.x,pl.y,pl.w,pl.h); }
   for(let i=0;i<GIERKA_RZECZY.length;i++){
     if(gi.wziete[i]) continue;
@@ -8061,9 +8079,12 @@ function rysujZestaw(i, x, y){
 function rysujPogode(){
   const p = G.pogoda;
   const co = POGODY[p.kolejnosc[Math.min(p.runda, POGODY.length-1)]].co;
+  const pogodaPNG = tloMG('pogoda', 10);
+  if(!pogodaPNG){
   pr(0,0,W,H,'#f7d8a5');
   for(let x=0;x<W;x+=60) pr(x, 20, 2, 240, '#e4c08a');
   pr(0,236,W,34,'#ac7c00'); pr(0,236,W,3,'#e4c08a');
+  }
 
   // okno z pogodą
   pr(176, 52, 128, 96, '#000000'); pr(180, 56, 120, 88, co === 'slonce' ? '#5c94fc' : '#7f9fc8');
@@ -8082,7 +8103,7 @@ function rysujPogode(){
   obrys(176, 52, 128, 96);
 
   // trzy zestawy na wieszakach
-  pr(20, 160, W-40, 4, '#883800'); obrys(20, 160, W-40, 4);
+  if(!pogodaPNG){ pr(20, 160, W-40, 4, '#883800'); obrys(20, 160, W-40, 4); }   // z PNG drążek jest w tle
   for(let i=0;i<3;i++){
     const x = 90 + i*150;
     pr(x-2, 164, 4, 8, '#bcbcbc');
@@ -8150,8 +8171,10 @@ function aktualizujSznurowki(){
 }
 function rysujSznurowki(){
   const s = G.sznurowki;
+  if(!tloMG('sznurowki')){
   pr(0,0,W,H,'#3cbcfc');
   pr(0,200,W,70,'#ac7c00'); pr(0,200,W,4,'#e4c08a');
+  }
 
   // wielki but z profilu
   pr(90, 150, 300, 56, '#d82800'); obrys(90, 150, 300, 56);
