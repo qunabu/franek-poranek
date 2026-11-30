@@ -3100,6 +3100,8 @@ function glif(zn){
   if(CZC[duza]) return {rzedy: CZC[duza], gora:null, dol:null};
   const z = ZDOBIONE[duza];
   if(z) return {rzedy: CZC[z[0]], gora:z[1], dol:z[2]};
+  const strz = {'◀':'<', '▶':'>', '▲':'^', '▼':'v'}[zn];        // strzałki z podtytułów
+  if(strz && CZC[strz]) return {rzedy: CZC[strz], gora:null, dol:null};
   return {rzedy: CZC['?'], gora:null, dol:null};
 }
 /* Kanwa na POJEDYNCZY znak, nie na cały napis. Wcześniej cache siedział pod
@@ -7611,9 +7613,9 @@ function rysujSen(){
   rysujEfekty();
 
   // Franek śpi w rogu – to wszystko dzieje mu się w głowie
-  pr(0,212,152,58,'#3a2a6a'); obrys(0,212,152,58);
   const lozkoSen = rysujSprite('lozko', 8, 196, 134, 68, false, 'rozciagnij');
   if(!lozkoSen){
+  pr(0,212,152,58,'#3a2a6a'); obrys(0,212,152,58);
   pr(8,226,130,32,'#b71e7b'); obrys(8,226,130,32);
   pr(14,220,44,12,'#fffeff'); obrys(14,220,44,12);
   }
@@ -7806,7 +7808,8 @@ function rysujIntro(){
   napis('<  >  CHODZENIE        ^  SKOK', 294, 252, '#c0dfff', '#000000', 1);
 }
 function rysujKarte(){
-  pr(0,0,W,H,'#0000bc');
+  if(tloMG('wybor')){ ctx.globalAlpha = 0.55; pr(0,0,W,H,'#000000'); ctx.globalAlpha = 1; }   // tło z grafiki, przyciemnione pod napis
+  else pr(0,0,W,H,'#0000bc');
   const p = POZ()[G.poziom];
   ramka(60, 80, 360, 110, '#000000');
   napis(napisEtapu(G.poziom), W/2, 104, '#bcbcbc', null, 1.4);
@@ -10128,6 +10131,7 @@ function rysujWzor(){
   napis('<  >  WYBIERAJ     ^  TO TO', W/2, 258, '#fffeff', '#000000', 1);
   if(w.koniecT > 0){
     ctx.globalAlpha = 0.65; pr(0,0,W,H,'#000000'); ctx.globalAlpha = 1;
+    ramka(28, 96, W-56, 78, '#000000');
     napis('WSZYSTKIE WZORY ZGADNIĘTE!', W/2, 118, '#f8d878', '#000000', 2);
     napis('ALE Z CIEBIE DETEKTYW!', W/2, 152, '#fffeff', '#000000', 2);
   }
