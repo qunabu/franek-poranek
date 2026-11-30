@@ -5669,13 +5669,104 @@ function aktualizujJazde(){
   }
   aktualizujEfekty(); czyscNowe();
 }
+/* pojazd z grafika/ z twarzami w oknach: okna wykrywane z kolorów sprite'a (maska), głowy ze zdjęć
+   rysowane za szybą (przycięte do okien), na wierzchu lekki odblask szyby. twarze: [[glowa, cx, cy, h]] w pikselach sprite'a */
+const POJAZDY_OKNA = {
+  auto_duze: { okno:(r,g,b,x,y)=> Math.abs(r-g)<30 && b>=r-5 && r>80 && r<230 && y<58,
+               miejsca:[[65,46,24],[42,46,24]] },               // kierowca z przodu, Franek z tyłu
+  taxi_male: { okno:(r,g,b,x,y)=> b>r+20 && b>120 && y<37 && x<=60, miejsca:[[50,31,15],[29,31,15]] },
+  autobus:   { okno:(r,g,b,x,y)=> b>r+40 && b>150 && y<64 && x<=104, miejsca:[[96,55,17],[76,55,17]] }
+};
+const POJ_OKNA_CACHE = {};
+function pojazdZTwarzami(nazwa, lewo, dol, szer, glowy){
+  const def = POJAZDY_OKNA[nazwa]; if(!def) return false;
+  let p = POJ_OKNA_CACHE[nazwa];
+  if(p === undefined){
+    const im = graf(nazwa); if(!im) return false;
+    try{
+      const w = im.naturalWidth, h = im.naturalHeight;
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+      const d = g.getImageData(0, 0, w, h), m = g.createImageData(w, h);
+      let x0 = w, y0 = h, x1 = -1, y1 = -1;
+      for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+        const i = (y*w + x)*4; if(!d.data[i+3]) continue;
+        x0 = Math.min(x0,x); x1 = Math.max(x1,x); y0 = Math.min(y0,y); y1 = Math.max(y1,y);
+        if(def.okno(d.data[i], d.data[i+1], d.data[i+2], x, y)){ m.data.set(d.data.subarray(i, i+4), i); }
+      }
+      const maska = document.createElement('canvas'); maska.width = w; maska.height = h;
+      maska.getContext('2d').putImageData(m, 0, 0);
+      const sklad = document.createElement('canvas'); sklad.width = w; sklad.height = h;
+      const warstwa = document.createElement('canvas'); warstwa.width = w; warstwa.height = h;
+      p = POJ_OKNA_CACHE[nazwa] = x1 < 0 ? false : {im, maska, sklad, warstwa, b:{x0, y0, x1, y1}};
+    } catch(e){ p = POJ_OKNA_CACHE[nazwa] = false; }
+  }
+  if(!p) return false;
+  const w = p.im.naturalWidth, h = p.im.naturalHeight;
+  const L = p.warstwa.getContext('2d');
+  L.globalCompositeOperation = 'source-over'; L.clearRect(0, 0, w, h);
+  L.drawImage(p.maska, 0, 0);                                   // szyba pod głową
+  L.imageSmoothingEnabled = true;
+  glowy.forEach((gl, k) => {
+    const mj = def.miejsca[k]; if(!mj || !gl) return;
+    const zd = zdjecieGlowy(gl); if(!zd) return;
+    const bw = zd.b.x1 - zd.b.x0 + 1, bh = zd.b.y1 - zd.b.y0 + 1, f = mj[2] / bh;
+    L.drawImage(zd.im, zd.b.x0, zd.b.y0, bw, bh, mj[0] - bw*f/2, mj[1] - mj[2]/2, bw*f, mj[2]);
+  });
+  L.globalCompositeOperation = 'destination-in'; L.drawImage(p.maska, 0, 0);   // tylko w oknach
+  L.globalCompositeOperation = 'source-over';
+  L.globalAlpha = 0.12; L.drawImage(p.maska, 0, 0); L.globalAlpha = 1;          // odblask szyby
+  const S = p.sklad.getContext('2d');
+  S.clearRect(0, 0, w, h); S.drawImage(p.im, 0, 0); S.drawImage(p.warstwa, 0, 0);
+  const bw = p.b.x1 - p.b.x0 + 1, bh = p.b.y1 - p.b.y0 + 1, sk = szer / bw;
+  ctx.drawImage(p.sklad, p.b.x0, p.b.y0, bw, bh, Math.round(lewo), Math.round(dol - bh*sk), Math.round(bw*sk), Math.round(bh*sk));
+  return true;
+}
+/* inne auta na drodze: auto_male w kilku kolorach (obrót barwy liczony raz na pikselach, bez canvas filter) */
+const AUTA_INNE = {};
+function autoInne(v){
+  if(AUTA_INNE[v] !== undefined) return AUTA_INNE[v];
+  const im = graf('auto_male'); if(!im) return null;
+  const przes = [0, 220, 130, 50, 280][v] || 0;
+  try{
+    const w = im.naturalWidth, h = im.naturalHeight, c = document.createElement('canvas'); c.width = w; c.height = h;
+    const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+    const d = g.getImageData(0, 0, w, h), a = d.data;
+    let x0 = w, y0 = h, x1 = -1, y1 = -1;
+    for(let i=0;i<a.length;i+=4){
+      if(!a[i+3]) continue;
+      const px = (i/4) % w, py = (i/4/w)|0; x0 = Math.min(x0,px); x1 = Math.max(x1,px); y0 = Math.min(y0,py); y1 = Math.max(y1,py);
+      const r = a[i]/255, gg = a[i+1]/255, b = a[i+2]/255, mx = Math.max(r,gg,b), mn = Math.min(r,gg,b), l = (mx+mn)/2, dd = mx-mn;
+      if(dd < 0.12 || !przes) continue;                            // szare (szyby, koła) zostają
+      const sat = dd / (1 - Math.abs(2*l - 1));
+      let hu = mx === r ? ((gg-b)/dd) % 6 : mx === gg ? (b-r)/dd + 2 : (r-gg)/dd + 4;
+      hu = ((hu*60 + przes) % 360 + 360) % 360;
+      const l2 = Math.min(0.62, l * (v === 3 ? 1.9 : 1.45));         // bordo jest ciemne – rozjaśnij
+      const C = (1 - Math.abs(2*l2 - 1)) * Math.min(1, sat), X = C * (1 - Math.abs((hu/60) % 2 - 1)), m0 = l2 - C/2;
+      const [r1,g1,b1] = hu<60?[C,X,0]:hu<120?[X,C,0]:hu<180?[0,C,X]:hu<240?[0,X,C]:hu<300?[X,0,C]:[C,0,X];
+      a[i] = (r1+m0)*255; a[i+1] = (g1+m0)*255; a[i+2] = (b1+m0)*255;
+    }
+    g.putImageData(d, 0, 0);
+    return AUTA_INNE[v] = {c, b:{x0, y0, x1, y1}};
+  } catch(e){ return AUTA_INNE[v] = null; }
+}
+function rysujAutoInne(o, x, y){
+  if(o.v === undefined) o.v = (Math.random()*5)|0;
+  const a = autoInne(o.v); if(!a) return false;
+  const bw = a.b.x1 - a.b.x0 + 1, bh = a.b.y1 - a.b.y0 + 1, szer = 70, sk = szer / bw;
+  const bujanie = ((G.t + o.v*5) >> 3) & 1;                       // zawieszenie: podskok co kilka klatek
+  ctx.globalAlpha = 0.25; pr(x - 32, y + 17, 64, 3, '#000000'); ctx.globalAlpha = 1;
+  ctx.drawImage(a.c, a.b.x0, a.b.y0, bw, bh, Math.round(x - szer/2), Math.round(y + 19 - bh*sk) - bujanie, Math.round(bw*sk), Math.round(bh*sk));
+  if(G.t % 14 === o.v) G.czastki.push({x:x - szer/2 - 2, y:y + 12, vx:-0.6 - Math.random()*0.4, vy:-0.25, zyc:22, kol:'#bcbcbc', r:1.5});  // spaliny
+  return true;
+}
 function rysujPrzeszkode(o){
   const x = Math.round(o.x), y = Math.round(o.y);
   switch(o.typ){
     case 'kaluza': if(rysujRozciagniety('pr_kaluza', x-20, y+4, 40, 10)) return; break;
     case 'dziura': if(rysujRozciagniety('pr_dziura', x-18, y+2, 36, 12)) return; break;
     case 'stozek': if(rysujSpriteGladki('pr_stozek', x-11, y-14, 22, 22)) return; break;
-    case 'auto':   if(rysujSpriteGladki('pr_auto_niebieskie', x-28, y-13, 56, 32)) return; break;
+    case 'auto':   if(rysujAutoInne(o, x, y) || rysujSpriteGladki('pr_auto_niebieskie', x-28, y-13, 56, 32)) return; break;
   }
   switch(o.typ){
     case 'kaluza':
@@ -5801,10 +5892,12 @@ function rysujAutoFranka(x,y,t){
   const b = bohater();
   const pojazd = (G.jazda && G.jazda.pojazd) || b.pojazd || 'auto';
   if(pojazd === 'rower'){ rysujRowerPoli(x, y, t); return; }
-  ctx.globalAlpha=0.25; pr(x-32,y+20,64,4,'#000000'); ctx.globalAlpha=1;
+  ctx.globalAlpha=0.25; pr(x-44,y+20,88,4,"#000000"); ctx.globalAlpha=1;
 
-  const spr = pojazd === 'autobus' ? 'autobus' : pojazd === 'taxi' ? 'taxi_male' : 'auto_male';
-  if(rysujPojazd(spr, x-34, y+23, 68)) return;       // sprite z grafika/ (bez twarzy w oknach)
+  const spr = pojazd === 'autobus' ? 'autobus' : pojazd === 'taxi' ? 'taxi_male' : 'auto_duze';
+  const szer = pojazd === 'autobus' ? 104 : pojazd === 'taxi' ? 84 : 92;
+  if(pojazdZTwarzami(spr, x - szer/2, y+23, szer, [b.glowaOp, b.glowa])) return;   // tata za kierownicą, Franek z tyłu
+  if(rysujPojazd(spr === 'auto_duze' ? 'auto_male' : spr, x-34, y+23, 68)) return;
 
   if(pojazd === 'autobus'){
     // autobus: pudełko z trzema szybami i drzwiami harmonijkowymi
