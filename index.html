@@ -672,7 +672,7 @@ const IKONY_PNG = ['benzyna','bilet','bluza','buty','frytki','kapcie','kapsulka'
                    'spodnie','zeby',
                    'czapka','grzebien','szczoteczka','koszulka','kurtka','rebusy'];
 /* rekwizyty i meble z PNG (grafika/pr_<nazwa>.png); część plików może jeszcze nie istnieć – brak pliku = rysunek pikselami */
-const REKWIZYTY_PNG = ['akwarium','autko_czerwone','autko_niebieskie','auto_niebieskie','blok_lodu','chmura','drzewo','drzwi_otwarte','drzwi','dworzec','fotel_bus','furtka','gabka','glosnik','gwiazda','jablko','kasownik','koldra','komoda','kotek_rudy','krzak','krzeslo_przod','krzeslo','ksiazka','kubek','lampka','lawa_kanapa','lawa_pufa','lawa_stolik','lawa_taboret','lawka','listek','lodowka','lokomotywa','lozko_duze','materac','piaskownica','plot','polka_buty','polka','przedszkole','przystanek','pudelko','pufa','recznik','skrzynka','sloiki','slonce','sniezka','stol_jadalny','stol','stozek','szafa','szafka','umywalka','wanna','widelec','zestaw_deszcz','zjezdzalnia_stroma','zupa','banka','blat','dziura','klocek_czerwony','klocek_niebieski','klocek_zolty','klocek_zielony','mop','pilka','prysznic','talerz','zestaw_slonce','zestaw_zima','but','but2','cegly','celownik','cialo','dlon','dymek','dywan_okragly','dziurka','flaga_en','flaga_pl','gniazdko','iskra','kaluza','kaluza_zolta','karta_awers','karta_rewers','kier','kleks','kokardka','kontakt_on','kropla','kropla_zolta','ksiazka_auta','ksiazka_bajki','ksiazka_piraci','ksiazka_zwierzeta','lampa_off','lampa_on','lawa_dywan','obrazek','okno_deszcz','okno_noc','okno_slonce','okno_snieg','okruch','pad_szary','pad_zolty','papier_zmiety','para','piana','pik','platek','polka_ksiazki','stacja','strzalka','sznurek','talerz_gleboki','trojkat','zab','bakteria','tablet_rama','schodki','celownik_cz','brud','pasek','przycisk','tor_prosty','tor_luk','tor_pole','kwadrat','mata','kokardka_sama','konfetti'];
+const REKWIZYTY_PNG = ['akwarium','autko_czerwone','autko_niebieskie','auto_niebieskie','blok_lodu','chmura','drzewo','drzwi_otwarte','drzwi','dworzec','fotel_bus','furtka','gabka','glosnik','gwiazda','jablko','kasownik','koldra','komoda','kotek_rudy','krzak','krzeslo_przod','krzeslo','ksiazka','kubek','lampka','lawa_kanapa','lawa_pufa','lawa_stolik','lawa_taboret','lawka','listek','lodowka','lokomotywa','lozko_duze','materac','piaskownica','plot','polka_buty','polka','przedszkole','przystanek','pudelko','pufa','recznik','skrzynka','sloiki','slonce','sniezka','stol_jadalny','stol','stozek','szafa','szafka','umywalka','wanna','widelec','zestaw_deszcz','zjezdzalnia_stroma','zupa','banka','blat','dziura','klocek_czerwony','klocek_niebieski','klocek_zolty','klocek_zielony','mop','pilka','prysznic','talerz','zestaw_slonce','zestaw_zima','but','but2','cegly','celownik','cialo','dlon','dymek','dywan_okragly','dziurka','flaga_en','flaga_pl','gniazdko','iskra','kaluza','kaluza_zolta','karta_awers','karta_rewers','kier','kleks','kokardka','kontakt_on','kropla','kropla_zolta','ksiazka_auta','ksiazka_bajki','ksiazka_piraci','ksiazka_zwierzeta','lampa_off','lampa_on','lawa_dywan','obrazek','okno_deszcz','okno_noc','okno_slonce','okno_snieg','okruch','pad_szary','pad_zolty','papier_zmiety','para','piana','pik','platek','polka_ksiazki','stacja','strzalka','sznurek','talerz_gleboki','trojkat','zab','bakteria','tablet_rama','schodki','celownik_cz','brud','pasek','przycisk','tor_prosty','tor_luk','tor_pole','kwadrat','mata','kokardka_sama','konfetti','dlon_otwarta','dlon_palec','przedramie'];
 const GRAFIKA = {}, grafikaOK = {};
 [...TLA_KLUCZE.map(k => 'tlo_'+k), ...POSTACIE.map(k => 'postac_'+k),
  ...['franek','pola'].flatMap(k => STROJE_ARKUSZY.map(v => 'postac_'+k+'_'+v)),
@@ -4249,7 +4249,7 @@ function rysujPrzytulas(o){
   rysujTate(0, 0, 1, 0);
   rysujFranka(20, 8, -1, 0, false, false);
   pr(18, 30, 15, 4, u.gora);  pr(32, 30, 4, 4, SKORA);   // ręka taty na plecach
-  pr(11, 33, 12, 3, SKORA);                              // rączka Franka
+  if(!rysujRekePNG(22, 34, 13, 34, 3, 'pr_dlon_otwarta', 4, 5)) pr(11, 33, 12, 3, SKORA);   // rączka Franka
   ctx.restore();
 
   for(let i=0;i<7;i++){                                  // serduszka fruwają wokół
@@ -4455,6 +4455,9 @@ function rysujSwiatlo(){
   const hx = Math.round(rekaX(sw)), hy = REKA_Y + (sw.klik > 6 ? 3 : 0);
   const sx = 150, sy = 176;
   const n = 30;
+  const dlug = Math.hypot(hx-sx, hy-sy), ux = (hx-sx)/dlug, uy = (hy-sy)/dlug;
+  if(rysujRekePNG(sx, sy, hx - ux*11, hy - uy*11, 9, 'pr_dlon_otwarta', 18, 23)){}
+  else {
   for(let i=1;i<=n;i++){
     const t = i/n;
     const rx = sx + (hx-sx)*t, ry = sy + (hy-sy)*t;
@@ -4463,6 +4466,7 @@ function rysujSwiatlo(){
   }
   pr(hx-5, hy-5, 10, 10, SKORA); obrys(hx-5, hy-5, 10, 10);
   pr(hx-4, hy-4, 8, 3, '#ffe4dc');
+  }
 
   // kołdra na wierzchu – zasłania resztę Franka
   if(lozkoPNG){                                                // ta sama kołdra z PNG, jeszcze raz na wierzch
@@ -6239,6 +6243,11 @@ function aktualizujWyscigDoOkna(){
 }
 function rysujMachanie(x, y, t, kol){        // rączka machająca „pa pa”
   const o = Math.floor(Math.sin(t*0.28)*3);
+  if(graf('pr_dlon_otwarta')){
+    pr(x, y-6+o, 3, 9, kol);
+    rysujDlonPNG('pr_dlon_otwarta', x+1, y-5+o, 6, 8, Math.sin(t*0.28)*0.4);
+    return;
+  }
   pr(x, y-6+o, 3, 9, kol);
   pr(x-1, y-11+o, 5, 5, SKORA);
 }
@@ -6500,7 +6509,7 @@ const SCENY_DNIA = [
         pr(x, y, 24, 18, k); obrys(x, y, 24, 18);
       }
       franekWScenie(120, 186, t*0.1);
-      pr(141, 212, 8, 3, SKORA);                  // rączka wyciągnięta do klocka
+      if(!rysujRekePNG(138, 213, 146, 213, 4, 'pr_dlon_otwarta', 7, 9)) pr(141, 212, 8, 3, SKORA);   // rączka wyciągnięta do klocka
     }},
   { tytul:'MALOWANIE FARBAMI', glos:'dzien_farby', rysuj(t){
       rysujTlo('sala', 672, t);
@@ -6850,7 +6859,9 @@ function scenaAutobusu(k){
   ctx.drawImage(spr('ik_bilet', IKONY.bilet), 0, 0); ctx.restore();
   rysujTate(396, 142, -1, 0);
   rysujFranka(292, 140, 1, 0, false, false);
+  if(!rysujRekePNG(306, 168, 318, 156, 5, 'pr_dlon', 10, 12)){
   pr(310,166,8,3,SKORA); pr(315,144,3,25,SKORA); pr(315,143,16,4,SKORA);  // rączka z biletem
+  }
   if(k.rozlane > 0){                                // zgnieciony bilet
     napis('CHRUP!', 356, 152, '#d82800', '#000000', 1 + Math.min(1, k.rozlane/34));
   }
@@ -8162,6 +8173,31 @@ function rysujRameTabletu(e){
   ctx.imageSmoothingEnabled = sm;
   return true;
 }
+/* Dłoń z PNG zaczepiona w nadgarstku (x,y): kat 0 = palce w górę, rośnie zgodnie z zegarem.
+   Przedramię to pasek pikseli wycięty z tej samej dłoni, rozciągnięty od barku do nadgarstka. */
+const DLON_SRODEK = {pr_dlon_otwarta:0.52, pr_dlon_palec:0.55, pr_dlon:0.5};
+function rysujDlonPNG(nazwa, x, y, w, h, kat, lustro){
+  const im = graf(nazwa); if(!im) return false;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(kat || 0); if(lustro) ctx.scale(-1, 1);
+  ctx.imageSmoothingEnabled = false;
+  const f = DLON_SRODEK[nazwa] || 0.5;
+  ctx.drawImage(im, Math.round(-w*f), -h, w, h);
+  ctx.restore(); return true;
+}
+function rysujRamiePNG(x0, y0, x1, y1, grub){
+  const im = graf('pr_przedramie'); if(!im) return false;
+  const L = Math.hypot(x1-x0, y1-y0); if(L < 1) return true;
+  ctx.save(); ctx.translate(x0, y0); ctx.rotate(Math.atan2(y1-y0, x1-x0) - Math.PI/2);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(im, 0, 0, im.width, im.height, -grub/2, 0, grub, L + 1);
+  ctx.restore(); return true;
+}
+/* ręka od barku (x0,y0) do dłoni: palce w kierunku ramienia, nadgarstek w (x1,y1) */
+function rysujRekePNG(x0, y0, x1, y1, grub, nazwa, w, h){
+  if(!graf('pr_przedramie') || !graf(nazwa)) return false;
+  rysujRamiePNG(x0, y0, x1, y1, grub);
+  return rysujDlonPNG(nazwa, x1, y1, w, h, Math.atan2(y1-y0, x1-x0) + Math.PI/2);
+}
 function rysujRaczkeTabletu(x, y, lustro){
   if(!graf('pr_dlon')) return false;
   ctx.save();
@@ -9016,9 +9052,10 @@ function rysujStol(){
   pr(0,236,W,34,'#ac7c00'); pr(0,236,W,3,'#e4c08a');
   }
 
-  for(let i=0;i<STOL_MIEJSCA.length;i++){                 // krzesła z domownikami
+  for(let i=0;i<STOL_MIEJSCA.length;i++){                 // krzesła z domownikami: siedzą ZA stołem
     const m = STOL_MIEJSCA[i];
-    if(!rysujSpriteGladki('pr_krzeslo_przod', m.x-22, 96, 44, 52)){ pr(m.x-22, 96, 44, 52, '#883800'); obrys(m.x-22, 96, 44, 52); }
+    if(!rysujSpriteGladki('pr_krzeslo_przod', m.x-24, 96, 48, 70)){ pr(m.x-22, 96, 44, 52, '#883800'); obrys(m.x-22, 96, 44, 52); }
+    if(rysujPostac(m.glowa.replace('glowa_',''), m.x, 166, i === 2 ? -1 : 1, 0, false, 80, 'siedzi')) continue;
     const gl = obraz(STOL_MIEJSCA[i].glowa);
     if(glowaSprite(m.glowa, m.x-12, 70, 24, 22)){}
     else if(gl) ctx.drawImage(gl, m.x-12, 70, 24, 22); else pr(m.x-12, 70, 24, 22, SKORA);
@@ -9030,14 +9067,16 @@ function rysujStol(){
   }
 
   for(let i=0;i<STOL_MIEJSCA.length;i++)
-    rysujNakrycie(STOL_MIEJSCA[i].x, 150, s.polozone[i], i === s.kursor, G.t);
+    rysujNakrycie(STOL_MIEJSCA[i].x, 158, s.polozone[i], i === s.kursor, G.t);   // na blacie
 
   if(s.koniecT === 0){                                    // kursor nad miejscem
     const m = STOL_MIEJSCA[s.kursor];
-    if(Math.floor(G.t/8)%2===0){ ctx.strokeStyle = '#f8d878'; ctx.lineWidth = 2; ctx.strokeRect(m.x-30, 126, 60, 44); }
-    strzalka(m.x, 190, G.t);
     const co = STOL_FAZY[Math.min(s.faza, 2)].co;         // co Franek trzyma w rączce
-    ctx.save(); ctx.translate(m.x-8, 206);
+    const bob = Math.round(Math.sin(G.t*0.15)*2);
+    const reka = rysujRekePNG(m.x+4, H+4, m.x+4, 194+bob, 13, 'pr_dlon_otwarta', 28, 36);   // rączka Franka sięga nad stół
+    if(!reka){ if(Math.floor(G.t/8)%2===0){ ctx.strokeStyle = '#f8d878'; ctx.lineWidth = 2; ctx.strokeRect(m.x-30, 126, 60, 44); }
+    strzalka(m.x, 190, G.t); }
+    ctx.save(); ctx.translate(reka ? m.x-9 : m.x-8, reka ? 137+bob : 206); if(reka) ctx.scale(1.4, 1.4);
     if(co === 'talerz'){ if(!rysujSpriteGladki('pr_talerz', -1, -1, 18, 18)){ kolo(8, 8, 9, '#fffeff'); obrysKola(8, 8, 9); } }
     else if(co === 'kubek'){ if(!rysujSpriteGladki('pr_kubek', 1, 0, 14, 14)){ pr(2, 0, 12, 14, '#3cbcfc'); obrys(2, 0, 12, 14); } }
     else if(rysujSpriteGladki('pr_widelec', 2, 0, 11, 14)){}
@@ -9409,7 +9448,12 @@ function rysujRytm(){
   ctx.restore();
   if(klask && paniPNG){
     const razem = Math.floor(r.t/4)%2 === 0;
-    if(razem){ obrys(414, 150, 9, 6); pr(414, 150, 9, 6, SKORA); }
+    const o = razem ? 0 : 5;
+    if(graf('pr_dlon_otwarta')){
+      rysujDlonPNG('pr_dlon_otwarta', 414 - o, 156, 8, 10, 0.5, false);
+      rysujDlonPNG('pr_dlon_otwarta', 423 + o, 156, 8, 10, -0.5, true);
+    }
+    else if(razem){ obrys(414, 150, 9, 6); pr(414, 150, 9, 6, SKORA); }
     else { pr(409, 150, 5, 6, SKORA); obrys(409, 150, 5, 6); pr(423, 150, 5, 6, SKORA); obrys(423, 150, 5, 6); }
   } else if(klask){ pr(382, 168, 11, 9, SKORA); pr(424, 168, 11, 9, SKORA); }
 
@@ -9621,9 +9665,12 @@ function rysujBanki(){
     ctx.beginPath(); ctx.arc(ba.x+0.5, ba.y+0.5, ba.r, 0, Math.PI*2); ctx.stroke();
     kolo(ba.x - ba.r*0.35, ba.y - ba.r*0.35, Math.max(2, ba.r*0.3), '#fffeff');
   }
+  if(rysujRekePNG(b.reka, H, b.reka, 160, 16, 'pr_dlon_otwarta', 32, 41)){}  // rączka z dołu ekranu
+  else {
   pr(b.reka-14, 132, 28, 18, SKORA); obrys(b.reka-14, 132, 28, 18);   // rączka
   pr(b.reka-14, 150, 28, 8, SKORA);
   for(let i=0;i<4;i++) pr(b.reka-12 + i*7, 126, 5, 8, SKORA);
+  }
   rysujEfekty();
 
   pr(0,0,W,20,'#000000'); pr(0,20,W,1,'#4f4f4f');
@@ -10597,6 +10644,11 @@ const SLOWA_EN = [
 /* machająca rączka do słowa HELLO – bo „cześć" nie ma ikonki */
 function rysujMachajacaRaczke(x, y, t){
   const o = Math.round(Math.sin(t*0.18)*4);
+  if(rysujDlonPNG('pr_dlon_otwarta', x, y+22, 34, 44, Math.sin(t*0.18)*0.3)){
+    ctx.strokeStyle = '#f8d878'; ctx.lineWidth = 2;
+    for(let i=0;i<2;i++){ ctx.beginPath(); ctx.arc(x+14+o, y+2, 16 + i*9, -0.8, 0.8); ctx.stroke(); }
+    ctx.lineWidth = 1; return;
+  }
   pr(x-12+o, y-6, 24, 26, SKORA); obrys(x-12+o, y-6, 24, 26);
   for(let i=0;i<4;i++) pr(x-10+o+i*6, y-20, 5, 15, SKORA);
   for(let i=0;i<4;i++) obrys(x-10+o+i*6, y-20, 5, 15);
