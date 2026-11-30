@@ -795,6 +795,13 @@ function czyscCien(d, w, h, ox, zielonaKurtka){
 }
 /* skaluje klatkę tak, żeby postać miała wysokość wys (stopy zostają w tym samym
    wierszu, środek poziomo w tym samym miejscu) */
+function przesunKlatke(c, k, i, fh, dx, dy){
+  const tmp = document.createElement('canvas'); tmp.width = fh; tmp.height = fh;
+  tmp.getContext('2d').drawImage(c, i*fh, 0, fh, fh, 0, 0, fh, fh);
+  k.clearRect(i*fh, 0, fh, fh);
+  k.save(); k.beginPath(); k.rect(i*fh, 0, fh, fh); k.clip();
+  k.drawImage(tmp, i*fh + dx, dy); k.restore();
+}
 function skalujKlatke(c, k, i, fh, b, wys){
   const wb = b.y1 - b.y0 + 1; if(Math.abs(wb - wys) < 1) return;
   const sk = Math.min(1.1, wys / wb), tmp = document.createElement('canvas'); tmp.width = fh; tmp.height = fh;
@@ -910,6 +917,16 @@ function arkusz(kto){
     if(n >= 11 && bb[9]){
       const wys9 = bb[9].y1 - bb[9].y0 + 1;
       for(let i=0;i<9;i++) if(bb[i]){ skalujKlatke(im, k, i, fh, bb[i], wys9); bb[i] = ramkaAlfa(im, i*fh, 0, fh, fh); }
+      // klatki chodu mają nierówne puste marginesy: stopy na linii klatki stojącej, głowa nad tym samym x – bez podskoków i kiwania
+      const d = k.getImageData(0, 0, n*fh, fh).data;
+      const glowaX = (i, b) => { let sx = 0, c = 0;
+        for(let y=b.y0; y<Math.min(b.y1, b.y0+10); y++) for(let x=b.x0; x<=b.x1; x++) if(d[(y*n*fh + i*fh + x)*4 + 3] > 16){ sx += x; c++; }
+        return c ? sx/c : (b.x0 + b.x1)/2; };
+      const celX = glowaX(9, bb[9]), celY = bb[9].y1;
+      for(let i=0;i<8;i++) if(bb[i]){
+        const dx = Math.round(celX - glowaX(i, bb[i])), dy = celY - bb[i].y1;
+        if(dx || dy){ przesunKlatke(im, k, i, fh, dx, dy); bb[i] = ramkaAlfa(im, i*fh, 0, fh, fh); }
+      }
     }
     let all = null;
     for(const b of bb) if(b) all = all ? {x0:Math.min(all.x0,b.x0), y0:Math.min(all.y0,b.y0),
