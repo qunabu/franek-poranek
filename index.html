@@ -7971,18 +7971,28 @@ function startLiczenia(){
   graj('muz_gra');
   nowaSuma(true);
 }
-function nowaSuma(pierwsza){
-  const l = G.liczenie;
-  const [a,b] = ZADANIA_LICZENIA[l.i % ZADANIA_LICZENIA.length];
-  l.i++;
-  l.a = a; l.b = b; l.suma = a + b;
+/* tasuje tablicę w miejscu (Fisher-Yates) i ją zwraca */
+function tasuj(t){
+  for(let i=t.length-1;i>0;i--){ const j=(Math.random()*(i+1))|0; const x=t[i]; t[i]=t[j]; t[j]=x; }
+  return t;
+}
+/* Po złej odpowiedzi odpowiedzi losują się na nowo (to samo pytanie),
+   żeby nie dało się trafić, sprawdzając po kolei. */
+function losujOpcjeSumy(l){
   const opcje = [l.suma];
   while(opcje.length < 3){                       // dwie liczby obok prawdziwej
     const k = l.suma + (Math.random() < 0.5 ? -1 : 1) * (1 + ((Math.random()*2)|0));
     if(k >= 1 && k <= 10 && !opcje.includes(k)) opcje.push(k);
   }
-  for(let i=opcje.length-1;i>0;i--){ const j=(Math.random()*(i+1))|0; const x=opcje[i]; opcje[i]=opcje[j]; opcje[j]=x; }
-  l.opcje = opcje; l.kursor = 0; l.wynik = null; l.t = 0; l.liczy = null;
+  l.opcje = tasuj(opcje);
+}
+function nowaSuma(pierwsza){
+  const l = G.liczenie;
+  const [a,b] = ZADANIA_LICZENIA[l.i % ZADANIA_LICZENIA.length];
+  l.i++;
+  l.a = a; l.b = b; l.suma = a + b;
+  losujOpcjeSumy(l);
+  l.kursor = 0; l.wynik = null; l.t = 0; l.liczy = null;
   przeczytajSume(pierwsza);
 }
 /* „Ile to jest dwa plus trzy?" – zdanie sklejone z osobnych nagranek. */
@@ -8034,6 +8044,7 @@ function aktualizujLiczenie(){
     } else {
       l.wynik = 'zle'; l.t = 0;
       sfx('sfx_zle'); mow('licz_nie');
+      losujOpcjeSumy(l);
       policzZeMna();                             // od razu liczymy razem
     }
   }
@@ -9243,22 +9254,25 @@ function startKsztaltow(){
   graj('muz_gra');
   noweKsztalty(true);
 }
+/* trzy figury; w rundzie o kolor kolory są różne, w rundzie o kształt kształty. cel = figura, która musi zostać */
+function losujKsztalty(k, cel){
+  const figury = cel ? [cel] : [];
+  while(figury.length < 3){
+    const kol = (Math.random()*KSZ_KOLORY.length)|0, fig = (Math.random()*KSZ_FIGURY.length)|0;
+    if(k.oKolor ? figury.some(f => f.kol === kol) : figury.some(f => f.fig === fig)) continue;
+    figury.push({kol, fig});
+  }
+  k.figury = tasuj(figury);
+  return figury;
+}
 function noweKsztalty(pierwsza){
   const k = G.ksztalty;
   const oKolor = k.runda % 2 === 0;
-  const figury = [];
-  const uzyteK = [], uzyteF = [];
-  for(let i=0;i<3;i++){
-    let kol, fig;
-    do { kol = (Math.random()*KSZ_KOLORY.length)|0; } while(oKolor && uzyteK.includes(kol));
-    do { fig = (Math.random()*KSZ_FIGURY.length)|0; } while(!oKolor && uzyteF.includes(fig));
-    uzyteK.push(kol); uzyteF.push(fig);
-    figury.push({kol, fig});
-  }
-  const dobra = (Math.random()*3)|0;
   k.oKolor = oKolor;
+  const figury = losujKsztalty(k, null);
+  const dobra = (Math.random()*3)|0;
   k.pytanie = oKolor ? KSZ_KOLORY[figury[dobra].kol] : KSZ_FIGURY[figury[dobra].fig];
-  k.dobra = dobra; k.figury = figury; k.kursor = 0; k.wynik = null; k.t = 0;
+  k.dobra = dobra; k.kursor = 0; k.wynik = null; k.t = 0;
   pytajOKsztalt(pierwsza);
 }
 function pytajOKsztalt(zInstrukcja){
@@ -9294,7 +9308,11 @@ function aktualizujKsztalty(){
       k.wynik = 'dobrze'; k.t = 0;
       sfx('sfx_sukces'); iskry(110 + k.kursor*130, 140, ['#f8d878','#fffeff','#58d854'], 20);
       mow('ksz_brawo', k.pytanie.glos);
-    } else { sfx('sfx_zle'); mow('ksz_nie'); pytajOKsztalt(false); }
+    } else {
+      const cel = k.figury[k.dobra];
+      losujKsztalty(k, cel); k.dobra = k.figury.indexOf(cel);
+      sfx('sfx_zle'); mow('ksz_nie'); pytajOKsztalt(false);
+    }
   }
   aktualizujEfekty(); czyscNowe();
 }
@@ -9947,16 +9965,18 @@ function startAlfabetu(){
   graj('muz_gra');
   noweSlowo(true);
 }
-function noweSlowo(pierwsze){
-  const a = G.alfabet;
-  const s = a.slowa[a.runda % a.slowa.length];
-  const litery = [s.lit];
+function losujLitery(a){
+  const litery = [a.slowo.lit];
   while(litery.length < 3){
     const l = LITERY_PULA[(Math.random()*LITERY_PULA.length)|0];
     if(!litery.includes(l)) litery.push(l);
   }
-  for(let i=litery.length-1;i>0;i--){ const j=(Math.random()*(i+1))|0; const x=litery[i]; litery[i]=litery[j]; litery[j]=x; }
-  a.slowo = s; a.litery = litery; a.dobra = litery.indexOf(s.lit);
+  a.litery = tasuj(litery); a.dobra = litery.indexOf(a.slowo.lit);
+}
+function noweSlowo(pierwsze){
+  const a = G.alfabet;
+  const s = a.slowa[a.runda % a.slowa.length];
+  a.slowo = s; losujLitery(a);
   a.kursor = 0; a.wynik = null; a.t = 0;
   pytajOLitere(pierwsze);
 }
@@ -9988,7 +10008,7 @@ function aktualizujAlfabet(){
       a.wynik = 'dobrze'; a.t = 0; sfx('sfx_sukces');
       iskry(110 + a.kursor*130, 196, ['#f8d878','#fffeff','#58d854'], 20);
       mow('alf_brawo', literaGlos(a.slowo.lit), a.slowo.glos);
-    } else { sfx('sfx_zle'); mow('alf_nie'); pytajOLitere(false); }
+    } else { losujLitery(a); sfx('sfx_zle'); mow('alf_nie'); pytajOLitere(false); }
   }
   aktualizujEfekty(); czyscNowe();
 }
@@ -10192,6 +10212,14 @@ function startWzoru(){
   graj('muz_gra');
   nowyWzor(true);
 }
+function losujOpcjeWzoru(w, brakujaca){
+  const opcje = [brakujaca];
+  while(opcje.length < 3){
+    const k = (Math.random()*WZOR_FIGURY.length)|0;
+    if(!opcje.includes(k)) opcje.push(k);
+  }
+  w.opcje = tasuj(opcje); w.dobra = opcje.indexOf(brakujaca);
+}
 function nowyWzor(pierwszy){
   const w = G.wzor;
   const pula = WZOR_FIGURY.map((f,i)=>i);
@@ -10201,13 +10229,7 @@ function nowyWzor(pierwszy){
   const ciag = [];
   for(let i=0;i<5;i++) ciag.push(wzor[i % dlWzoru]);
   const brakujaca = wzor[5 % dlWzoru];
-  const opcje = [brakujaca];
-  while(opcje.length < 3){
-    const k = (Math.random()*WZOR_FIGURY.length)|0;
-    if(!opcje.includes(k)) opcje.push(k);
-  }
-  for(let i=opcje.length-1;i>0;i--){ const j=(Math.random()*(i+1))|0; const x=opcje[i]; opcje[i]=opcje[j]; opcje[j]=x; }
-  w.ciag = ciag; w.opcje = opcje; w.dobra = opcje.indexOf(brakujaca);
+  w.ciag = ciag; losujOpcjeWzoru(w, brakujaca);
   w.kursor = 0; w.wynik = null; w.t = 0;
   mow(...(pierwszy ? ['wzor_jak'] : []), 'wzor_co_dalej');
 }
@@ -10234,7 +10256,7 @@ function aktualizujWzor(){
       w.wynik = 'dobrze'; w.t = 0; sfx('sfx_sukces');
       iskry(110 + w.kursor*130, 206, ['#f8d878','#fffeff','#58d854'], 20);
       mow('wzor_brawo');
-    } else { sfx('sfx_zle'); mow('wzor_nie'); }
+    } else { losujOpcjeWzoru(w, w.opcje[w.dobra]); sfx('sfx_zle'); mow('wzor_nie'); }
   }
   aktualizujEfekty(); czyscNowe();
 }
@@ -10334,7 +10356,10 @@ function aktualizujNiepasuje(){
       n.wynik = 'dobrze'; n.t = 0; sfx('sfx_sukces');
       iskry(70 + n.kursor*114, 140, ['#f8d878','#fffeff','#58d854'], 20);
       mow('nie_brawo', n.grupa.glos);
-    } else { sfx('sfx_zle'); mow('nie_nie'); }
+    } else {
+      tasuj(n.pola); n.dobra = n.pola.indexOf(n.grupa.obcy);
+      sfx('sfx_zle'); mow('nie_nie');
+    }
   }
   aktualizujEfekty(); czyscNowe();
 }
@@ -10392,6 +10417,11 @@ function napisKarty(n){ return n === AS ? 'A' : String(n); }
 function glosKarty(n){ return n === AS ? 'karty_as' : 'licz_' + n; }
 function noweKarty(pierwsze){
   const k = G.karty;
+  rozdajKarty(k);
+  k.kursor = 0; k.wynik = null; k.t = 0;
+  mow(...(pierwsze ? ['karty_jak'] : []), 'karty_ktora');
+}
+function rozdajKarty(k){
   const max = k.runda < 2 ? 6 : 10;                 // na początek małe liczby
   const losuj = () => {
     if(k.runda >= 1 && Math.random() < 0.25) return AS;   // czasem trafia się as
@@ -10399,8 +10429,7 @@ function noweKarty(pierwsze){
   };
   let a = losuj(), b = losuj();
   while(b === a) b = losuj();
-  k.a = a; k.b = b; k.kursor = 0; k.wynik = null; k.t = 0;
-  mow(...(pierwsze ? ['karty_jak'] : []), 'karty_ktora');
+  k.a = a; k.b = b;
 }
 function aktualizujKarty(){
   const k = G.karty;
@@ -10427,7 +10456,7 @@ function aktualizujKarty(){
       sfx('sfx_sukces');
       iskry(150 + k.kursor*180, 140, ['#f8d878','#fffeff','#58d854'], 20);
       mow('karty_brawo', glosKarty(Math.max(k.a, k.b)));
-    } else { sfx('sfx_zle'); mow('karty_nie'); }
+    } else { rozdajKarty(k); sfx('sfx_zle'); mow('karty_nie', 'karty_ktora'); }
   }
   aktualizujEfekty(); czyscNowe();
 }
@@ -10603,6 +10632,19 @@ function noweSlowoDoPisania(pierwsze){
   p.ulozone = ''; p.kursor = 0; p.wynik = null; p.t = 0; p.trzesie = 0;
   mow(...(pierwsze ? ['pisz_jak'] : []), 'pisz_slowo', s.glos);
 }
+/* zmyłki dostają nowe litery, a wszystkie klocki zmieniają miejsca (ułożone zostają ułożone) */
+function przetasujKlocki(p){
+  const slowo = p.slowo.slowo;
+  const pula = LITERY_PULA.filter(l => !slowo.includes(l) && gotoweLitery(l));
+  const nowe = [];
+  for(const k of p.klocki){
+    if(slowo.includes(k.litera)) continue;
+    const wolne = pula.filter(l => !nowe.includes(l));
+    if(wolne.length) k.litera = wolne[(Math.random()*wolne.length)|0];
+    nowe.push(k.litera);
+  }
+  tasuj(p.klocki);
+}
 function aktualizujPisanie(){
   const p = G.pisanie;
   p.t++;
@@ -10638,6 +10680,7 @@ function aktualizujPisanie(){
       } else mow(literaGlos(k.litera));
     } else {
       p.trzesie = 24; sfx('sfx_zle');
+      przetasujKlocki(p);
       mow('pisz_nie', 'pisz_slowo', p.slowo.glos);
     }
   }
