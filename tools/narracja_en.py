@@ -480,15 +480,6 @@ NARRACJA_EN.update({
     'slowo_franek': 'Franek.',
     'slowo_tymek':  'Tymek.',
     'slowo_hello':  'Hello.',
-    # --- minigra: zgadywanie literek ze słuchu ---
-    'zgad_poziom':  'Guess the letters! Listen and find the one I say.',
-    'zgad_jak':     'I will say a letter and you find it. The left and right arrows choose, '
-                    'the up arrow picks it, and the down arrow says the letter again.',
-    'zgad_szukamy': 'We are looking for the letter',
-    'zgad_brawo':   'Yes, that is the letter! Well done!',
-    'zgad_nie':     'Not that one. You picked the letter',
-    'zgad_a_szukamy': 'And we are looking for the letter',
-    'zgad_koniec':  'You know all your letters! Well done!',
     # --- minigra: układanie słów z liter ---
     'pisz_poziom': 'Let us write words! Build the word out of letters.',
     'pisz_jak':    'Look at the picture and build the word. The left and right arrows choose '

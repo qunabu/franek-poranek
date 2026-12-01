@@ -580,16 +580,6 @@ NARRACJA = {
     'slowo_tymek':  'Tymek.',
     'slowo_hello':  'Hello. Po polsku: cześć.',
 
-    # --- minigra: zgadywanie literek ze słuchu ---
-    'zgad_poziom':  'Zgadujemy literki! Posłuchaj i znajdź tę, którą mówię.',
-    'zgad_jak':     'Powiem literę, a ty ją znajdź. Strzałki w lewo i w prawo wybierają, '
-                    'strzałka w górę zatwierdza, a strzałka w dół powtarza literę.',
-    'zgad_szukamy': 'Szukamy litery',
-    'zgad_brawo':   'Tak, to ta litera! Brawo!',
-    'zgad_nie':     'To nie ta. Wybrałeś literę',
-    'zgad_a_szukamy': 'A my szukamy litery',
-    'zgad_koniec':  'Znasz wszystkie literki! Brawo!',
-
     # --- minigra: układanie słów z liter ---
     'pisz_poziom': 'Piszemy słowa! Ułóż słowo z literek.',
     'pisz_jak':    'Popatrz na obrazek i ułóż słowo. Strzałki w lewo i w prawo wybierają '
