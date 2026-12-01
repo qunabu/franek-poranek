@@ -672,7 +672,7 @@ const IKONY_PNG = ['benzyna','bilet','bluza','buty','frytki','kapcie','kapsulka'
                    'spodnie','zeby',
                    'czapka','grzebien','szczoteczka','koszulka','kurtka','rebusy'];
 /* rekwizyty i meble z PNG (grafika/pr_<nazwa>.png); część plików może jeszcze nie istnieć – brak pliku = rysunek pikselami */
-const REKWIZYTY_PNG = ['akwarium','autko_czerwone','autko_niebieskie','auto_niebieskie','blok_lodu','chmura','drzewo','drzwi_otwarte','drzwi','dworzec','fotel_bus','furtka','gabka','glosnik','gwiazda','jablko','kasownik','koldra','komoda','kotek_rudy','krzak','krzeslo_przod','krzeslo','ksiazka','kubek','lampka','lawa_kanapa','lawa_pufa','lawa_stolik','lawa_taboret','lawka','listek','lodowka','lokomotywa','lozko_duze','materac','piaskownica','plot','polka_buty','polka','przedszkole','przystanek','pudelko','pufa','recznik','skrzynka','sloiki','slonce','sniezka','stol_jadalny','stol','stozek','szafa','szafka','umywalka','wanna','widelec','zestaw_deszcz','zjezdzalnia_stroma','zupa','banka','blat','dziura','klocek_czerwony','klocek_niebieski','klocek_zolty','klocek_zielony','mop','pilka','prysznic','talerz','zestaw_slonce','zestaw_zima','but','but2','cegly','celownik','cialo','dlon','dymek','dywan_okragly','dziurka','flaga_en','flaga_pl','gniazdko','iskra','kaluza','kaluza_zolta','karta_awers','karta_rewers','kier','kleks','kokardka','kontakt_on','kropla','kropla_zolta','ksiazka_auta','ksiazka_bajki','ksiazka_piraci','ksiazka_zwierzeta','lampa_off','lampa_on','lawa_dywan','obrazek','okno_deszcz','okno_noc','okno_slonce','okno_snieg','okruch','pad_szary','pad_zolty','papier_zmiety','para','piana','pik','platek','polka_ksiazki','stacja','strzalka','sznurek','talerz_gleboki','trojkat','zab','bakteria','tablet_rama','schodki','celownik_cz','brud','pasek','przycisk','tor_prosty','tor_luk','tor_pole','kwadrat','mata','kokardka_sama','konfetti','dlon_otwarta','dlon_palec','przedramie'];
+const REKWIZYTY_PNG = ['akwarium','autko_czerwone','autko_niebieskie','auto_niebieskie','blok_lodu','chmura','drzewo','drzwi_otwarte','drzwi','dworzec','fotel_bus','furtka','gabka','glosnik','gwiazda','jablko','kasownik','koldra','komoda','krzak','krzeslo_przod','krzeslo','ksiazka','kubek','lampka','lawa_kanapa','lawa_pufa','lawa_stolik','lawa_taboret','lawka','listek','lodowka','lokomotywa','lozko_duze','materac','piaskownica','plot','polka_buty','polka','przedszkole','przystanek','pudelko','pufa','recznik','skrzynka','sloiki','slonce','sniezka','stol_jadalny','stol','stozek','szafa','szafka','umywalka','wanna','widelec','zestaw_deszcz','zjezdzalnia_stroma','zupa','banka','blat','dziura','klocek_czerwony','klocek_niebieski','klocek_zolty','klocek_zielony','mop','pilka','prysznic','talerz','zestaw_slonce','zestaw_zima','but','but2','cegly','celownik','cialo','dlon','dymek','dywan_okragly','dziurka','flaga_en','flaga_pl','gniazdko','iskra','kaluza','kaluza_zolta','karta_awers','karta_rewers','kier','kleks','kokardka','kontakt_on','kropla','kropla_zolta','ksiazka_auta','ksiazka_bajki','ksiazka_piraci','ksiazka_zwierzeta','lampa_off','lampa_on','lawa_dywan','obrazek','okno_deszcz','okno_noc','okno_slonce','okno_snieg','okruch','pad_szary','pad_zolty','papier_zmiety','para','piana','pik','platek','polka_ksiazki','stacja','strzalka','sznurek','talerz_gleboki','trojkat','zab','bakteria','tablet_rama','schodki','celownik_cz','brud','pasek','przycisk','tor_prosty','tor_luk','tor_pole','kwadrat','mata','kokardka_sama','konfetti','dlon_otwarta','dlon_palec','przedramie'];
 const GRAFIKA = {}, grafikaOK = {};
 [...TLA_KLUCZE.map(k => 'tlo_'+k), ...POSTACIE.map(k => 'postac_'+k),
  ...['franek','pola'].flatMap(k => STROJE_ARKUSZY.map(v => 'postac_'+k+'_'+v)),
@@ -10009,8 +10009,8 @@ function rysujAlfabet(){
   pr(0,0,W,H,'#3cbcfc');
   pr(0,224,W,46,'#00a800'); pr(0,224,W,4,'#58d854');
   }
-  pr(60,44,360,120,'#f7d8a5'); obrys(60,44,360,120);          // tablica z obrazkiem
-  pr(66,50,348,108,'#e4c08a');
+  if(grafBarwna('pr_przycisk', '#f7d8a5')) ramka(60,44,360,120,'#f7d8a5');          // tablica z obrazkiem
+  else { pr(60,44,360,120,'#f7d8a5'); obrys(60,44,360,120); pr(66,50,348,108,'#e4c08a'); }
   ctx.save(); ctx.translate(240, 104); ctx.scale(5,5);
   rysujIkone(a.slowo.ik, 0, 0, false);
   ctx.restore();
@@ -10255,7 +10255,7 @@ function rysujWzor(){
   pr(0,0,W,H,'#d3d2ff');
   pr(0,236,W,34,'#7527fe'); pr(0,236,W,3,'#a45cff');
   }
-  pr(24,60,432,84,'#fffeff'); obrys(24,60,432,84);           // taśma ze wzorem
+  if(grafBarwna('pr_przycisk', '#fffeff')) ramka(24,60,432,84,'#fffeff'); else { pr(24,60,432,84,'#fffeff'); obrys(24,60,432,84); }           // taśma ze wzorem
 
   for(let i=0;i<w.ciag.length;i++){
     const f = WZOR_FIGURY[w.ciag[i]];
@@ -10604,7 +10604,7 @@ function rysujZgadywanie(){
   pr(0,0,W,H,'#3cbcfc');
   pr(0,232,W,38,'#00a800'); pr(0,232,W,4,'#58d854');
   }
-  pr(40,52,400,76,'#f7d8a5'); obrys(40,52,400,76);           // tablica
+  if(grafBarwna('pr_przycisk', '#f7d8a5')) ramka(40,52,400,76,'#f7d8a5'); else { pr(40,52,400,76,'#f7d8a5'); obrys(40,52,400,76); }           // tablica
   pr(46,58,388,64,'#e4c08a');
   rysujGlosnik(240, 90, z.fala);
 
@@ -10767,7 +10767,7 @@ function rysujPisanie(){
   pr(0,0,W,H,'#fec4ea');
   pr(0,244,W,26,'#7527fe');
   }
-  pr(24,48,432,120,'#fffeff'); obrys(24,48,432,120);          // kartka
+  if(grafBarwna('pr_przycisk', '#fffeff')) ramka(24,48,432,120,'#fffeff'); else { pr(24,48,432,120,'#fffeff'); obrys(24,48,432,120); }          // kartka
 
   rysujObrazekSlowa(p.slowo, 86, 108, G.t);                  // obrazek do słowa
 
